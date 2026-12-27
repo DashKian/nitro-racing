@@ -115,7 +115,7 @@ let state = 'menu', S, crash, popupTimer = 0, time = 0;
 function newRun() {
   data.oneWay = data.mode !== 'two';
   traffic.count = data.mode === 'free' ? 0 : data.mode === 'endless' ? 16 : 22;
-  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, st: stats(data.car) };
+  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, combo: 0, comboT: 0, st: stats(data.car) };
   crash = null;
   for (const k in held) held[k] = false;
   world.setOneWay(data.oneWay);
@@ -179,6 +179,7 @@ function end(title) { crash = { side: 1, speed: 0 }; player.nitro(false); finish
 
 function rules(dt) {
   let text = '';
+  if ((S.comboT -= dt) <= 0) S.combo = 0;
   if (data.mode === 'time') {
     S.clock -= dt;
     if (S.s >= S.km * 1000) { S.km++; S.clock += 15; popup('CHECKPOINT +15s'); }
@@ -206,10 +207,11 @@ function collisions() {
       if (kmh > 100 && lat < 1.3) {
         S.near++;
         if (data.mode === 'time') S.clock += 2;
-        const bonus = Math.round(100 + (kmh - 100) * 2) * (v.dir < 0 ? 2 : 1);
+        const bonus = Math.round(100 + (kmh - 100) * 2) * (v.dir < 0 ? 2 : 1) * (S.combo = Math.min(5, S.combo + 1));
+        S.comboT = 3;
         S.score += bonus; S.bonusCoins += 5;
         S.nitro = Math.min(S.st.nitro, S.nitro + 0.6);
-        popup(`NEAR MISS +${bonus}`); sound.whoosh();
+        popup(`NEAR MISS x${S.combo}  +${bonus}`); sound.whoosh();
       }
     }
   }
@@ -305,6 +307,7 @@ $('playBtn').onclick = () => {
 $('againBtn').onclick = start;
 $('resumeBtn').onclick = () => show('play');
 $('pauseBtn').onclick = pause;
+$('camBtn').onclick = () => { data.cam = ((data.cam || 0) + 1) % 3; save(); };
 $('garageBtn').onclick = () => { browse = data.car; newRun(); refreshMenu(); show('menu'); };
 
 // ---------- loop ----------
@@ -359,11 +362,15 @@ function frame(now) {
     camPos.y = 2.55; camPos.z = 7.2 + (input.nitro ? 0.7 : 0);
     S.shake = Math.max(0, S.shake - real * 2);
     const sh = Math.max(0, kmh - 120) / 200 * 0.028 + (input.nitro ? 0.025 : 0) + S.shake * 0.12;
+    const view = data.cam || 0, h = player.cfg.size[2];
+    if (view === 1) { camPos.x = S.x; camPos.y = h * 0.9 + 0.15; camPos.z = -0.4; }       // driver view
+    else if (view === 2) { camPos.y = 5.2; camPos.z = 10; }                               // high view
     camera.position.set(camPos.x + (Math.random() - .5) * sh, camPos.y + (Math.random() - .5) * sh, camPos.z);
-    look.set(camPos.x + roadX(S.s + 30, S.s) * 0.35, 0.9, -12);
+    look.set(camPos.x + roadX(S.s + 30, S.s) * 0.35, view === 1 ? camPos.y - 0.35 : 0.9, -12);
     const fov = 62 + clamp(kmh / 300, 0, 1.2) * 18 + (input.nitro ? 7 : 0);
     camera.fov += (fov - camera.fov) * Math.min(1, real * 4);
   }
+  player.group.visible = !(state === 'play' && data.cam === 1);
   camera.lookAt(look);
   camera.updateProjectionMatrix();
 
