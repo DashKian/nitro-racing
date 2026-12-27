@@ -250,6 +250,8 @@ function updateCrash(dt, real) {
 
 function finish(title = 'CRASHED') {
   const coins = data.mode === 'free' ? 0 : Math.floor(S.score / 40) + S.bonusCoins;
+  const t = data.stats ||= { runs: 0, km: 0, near: 0 };
+  if (data.mode !== 'free') { t.runs++; t.km += S.s / 1000; t.near += S.near; }
   data.coins += coins; data.best = Math.max(data.best, Math.floor(S.score)); save();
   show('over');
   $('overTitle').textContent = title;
@@ -312,6 +314,9 @@ $('pauseBtn').onclick = pause;
 $('camBtn').onclick = () => { data.cam = ((data.cam || 0) + 1) % 3; save(); };
 $('garageBtn').onclick = () => { browse = data.car; newRun(); refreshMenu(); show('menu'); };
 
+window.game = { data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
+import('./ui.js');
+
 // ---------- loop ----------
 setCar(data.car);
 newRun();
@@ -349,7 +354,11 @@ function frame(now) {
   updateSparks(dt);
 
   if (state === 'menu') {
-    const a = time * 0.25 + 0.6;
+    if (!window.game.dragging) window.game.orbit += real * 0.18;
+    const a = window.game.orbit;
+    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, stats: 0.18, settings: -0.18 }[$('menu').dataset.s] || 0;
+    camera.userData.shift = (camera.userData.shift || 0) + (shift - (camera.userData.shift || 0)) * Math.min(1, real * 4);
+    camera.setViewOffset(innerWidth, innerHeight, camera.userData.shift * innerWidth, 0, innerWidth, innerHeight);
     camPos.set(S.x + Math.sin(a) * 8.5, 2.3, Math.cos(a) * 8.5);
     camera.position.copy(camPos);
     look.set(S.x, 0.4, 0);
@@ -373,6 +382,7 @@ function frame(now) {
     camera.fov += (fov - camera.fov) * Math.min(1, real * 4);
   }
   player.group.visible = !(state === 'play' && data.cam === 1);
+  if (state !== 'menu' && camera.view?.enabled) camera.clearViewOffset();
   camera.lookAt(look);
   camera.updateProjectionMatrix();
 
