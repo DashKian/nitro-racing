@@ -35,3 +35,5 @@ button.on{background:rgba(255,170,60,.8);color:#111}
 .big{width:220px;padding:14px;font-size:20px;background:linear-gradient(#ffb347,#e8701a);color:#1a0d00;border:0;text-shadow:none}
 #over{justify-content:center;background:rgba(0,0,0,.45)}
 #result{text-align:center;line-height:1.8}
+
+#upgrades{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}

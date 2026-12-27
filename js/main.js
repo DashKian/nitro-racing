@@ -80,8 +80,8 @@ const level = (id, stat) => data.up[id]?.[stat] || 0;
 function stats(id) {
   const b = CARS[id].stats, l = s => level(id, s);
   return {
-    top: b.speed * (1 + 0.035 * l('speed')) / 3.6, accel: b.accel * (1 + 0.05 * l('speed')),
-    handling: b.handling * (1 + 0.07 * l('handling')), braking: b.braking * (1 + 0.08 * l('braking')),
+    top: b.speed * (1 + 0.035 * l('speed')) / 3.6, accel: b.accel * (1 + 0.05 * l('speed') + 0.04 * l('turbo') + 0.03 * l('gearbox')),
+    handling: b.handling * (1 + 0.07 * l('handling') + 0.03 * l('tires')), braking: b.braking * (1 + 0.08 * l('braking') + 0.04 * l('tires')),
     nitro: b.nitro * (1 + 0.15 * l('nitro'))
   };
 }
@@ -109,9 +109,13 @@ addEventListener('deviceorientation', e => {
 });
 
 // ---------- game state ----------
+const MODES = { two: 'TWO-WAY', one: 'ONE-WAY', endless: 'ENDLESS', time: 'TIME ATTACK', bomb: 'SPEED BOMB', free: 'FREE RIDE' };
+data.mode ||= data.oneWay ? 'one' : 'two';
 let state = 'menu', S, crash, popupTimer = 0, time = 0;
 function newRun() {
-  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, st: stats(data.car) };
+  data.oneWay = data.mode !== 'two';
+  traffic.count = data.mode === 'free' ? 0 : data.mode === 'endless' ? 16 : 22;
+  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, st: stats(data.car) };
   crash = null;
   for (const k in held) held[k] = false;
   world.setOneWay(data.oneWay);
@@ -171,6 +175,25 @@ function drive(dt) {
   return { gas, nitro, brake };
 }
 
+function end(title) { crash = { side: 1, speed: 0 }; player.nitro(false); finish(title); }
+
+function rules(dt) {
+  let text = '';
+  if (data.mode === 'time') {
+    S.clock -= dt;
+    if (S.s >= S.km * 1000) { S.km++; S.clock += 15; popup('CHECKPOINT +15s'); }
+    text = `TIME ${Math.ceil(S.clock)}`;
+    if (S.clock <= 0) end('TIME UP');
+  } else if (data.mode === 'bomb') {
+    const fast = S.v * 3.6 >= 100;
+    if (fast) S.armed = true;
+    if (S.armed) S.fuse = fast ? Math.min(6, S.fuse + dt * 0.5) : S.fuse - dt;
+    text = S.armed ? `STAY OVER 100 · ${S.fuse.toFixed(1)}s` : 'REACH 100 TO ARM';
+    if (S.fuse <= 0) { emit(S.x, 0.8, 0, 150); sound.crash(); end('BOOM'); }
+  } else if (data.mode === 'endless') traffic.count = Math.min(32, 16 + Math.floor(S.s / 500));
+  $('timer').textContent = text;
+}
+
 function collisions() {
   const kmh = S.v * 3.6;
   for (const v of traffic.list) {
@@ -182,6 +205,7 @@ function collisions() {
       v.passed = true;
       if (kmh > 100 && lat < 1.3) {
         S.near++;
+        if (data.mode === 'time') S.clock += 2;
         const bonus = Math.round(100 + (kmh - 100) * 2) * (v.dir < 0 ? 2 : 1);
         S.score += bonus; S.bonusCoins += 5;
         S.nitro = Math.min(S.st.nitro, S.nitro + 0.6);
@@ -221,11 +245,11 @@ function updateCrash(dt, real) {
   if (crash.t > 3.4) finish();
 }
 
-function finish() {
-  const coins = Math.floor(S.score / 40) + S.bonusCoins;
+function finish(title = 'CRASHED') {
+  const coins = data.mode === 'free' ? 0 : Math.floor(S.score / 40) + S.bonusCoins;
   data.coins += coins; data.best = Math.max(data.best, Math.floor(S.score)); save();
   show('over');
-  $('overTitle').textContent = 'CRASHED';
+  $('overTitle').textContent = title;
   $('result').innerHTML = `Score <b>${Math.floor(S.score)}</b> (best ${data.best})<br>Distance ${(S.s / 1000).toFixed(2)} km<br>Near misses ${S.near}<br>🪙 +${coins}`;
 }
 
@@ -242,9 +266,9 @@ function refreshMenu() {
   const up = $('upgrades'); up.innerHTML = '';
   const paints = $('paints'); paints.innerHTML = '';
   if (owned) {
-    for (const s of ['speed', 'handling', 'braking', 'nitro']) {
+    for (const s of ['speed', 'turbo', 'gearbox', 'handling', 'tires', 'braking', 'nitro']) {
       const l = level(browse, s), b = document.createElement('button');
-      b.textContent = `${s.toUpperCase()} ${l}/5 ${l < 5 ? '· 🪙' + COST(l) : '· MAX'}`;
+      b.textContent = `${s === 'speed' ? 'ENGINE' : s.toUpperCase()} ${l}/5 ${l < 5 ? '· 🪙' + COST(l) : '· MAX'}`;
       b.disabled = l >= 5 || data.coins < COST(l);
       b.style.opacity = b.disabled ? 0.5 : 1;
       b.onclick = () => { data.coins -= COST(l); (data.up[browse] ||= {})[s] = l + 1; save(); refreshMenu(); };
@@ -262,7 +286,7 @@ function refreshMenu() {
   } else {
     $('playBtn').textContent = `BUY 🪙${c.price}`; $('playBtn').style.opacity = data.coins >= c.price ? 1 : 0.5;
   }
-  $('modeBtn').textContent = data.oneWay ? 'ONE-WAY' : 'TWO-WAY';
+  $('modeBtn').textContent = MODES[data.mode];
   $('ctrlBtn').textContent = data.tilt ? 'TILT' : 'BUTTONS';
   $('qualBtn').textContent = 'GFX ' + data.quality;
   $('muteBtn').textContent = data.muted ? '🔇' : '🔊';
@@ -270,7 +294,7 @@ function refreshMenu() {
 const cycle = d => { browse = (browse + d + CARS.length) % CARS.length; refreshMenu(); };
 $('prevCar').onclick = () => cycle(-1);
 $('nextCar').onclick = () => cycle(1);
-$('modeBtn').onclick = () => { data.oneWay = !data.oneWay; save(); newRun(); refreshMenu(); };
+$('modeBtn').onclick = () => { const k = Object.keys(MODES); data.mode = k[(k.indexOf(data.mode) + 1) % k.length]; save(); newRun(); refreshMenu(); };
 $('ctrlBtn').onclick = () => { data.tilt = !data.tilt; if (data.tilt) window.DeviceOrientationEvent?.requestPermission?.().catch(() => {}); save(); refreshMenu(); };
 $('qualBtn').onclick = () => { const k = Object.keys(QUALITY); data.quality = k[(k.indexOf(data.quality) + 1) % k.length]; save(); applyQuality(); refreshMenu(); };
 $('muteBtn').onclick = () => { data.muted = !data.muted; sound.start(); sound.setMuted(data.muted); save(); refreshMenu(); };
@@ -304,6 +328,7 @@ function frame(now) {
   if (state === 'play') input = drive(dt);
   if (state === 'crash') updateCrash(dt, real);
   if (state !== 'over') traffic.update(state === 'menu' ? 0 : dt, S.s, S);
+  if (state === 'play') rules(dt);
   if (state === 'play') { const hit = collisions(); if (hit) startCrash(hit); }
   // hide traffic near the showroom car
   for (const v of traffic.list) v.car.group.visible = state !== 'menu' || v.s > 60;

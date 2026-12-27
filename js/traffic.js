@@ -5,12 +5,12 @@ import { roadX, roadYaw } from './world.js';
 const COUNT = 22, AHEAD = 520;
 
 export class Traffic {
-  constructor(scene) { this.pool = new Pool(scene); this.list = []; this.oneWay = false; }
+  constructor(scene) { this.pool = new Pool(scene); this.list = []; this.oneWay = false; this.count = COUNT; }
 
   reset(ps, oneWay) {
     for (const v of this.list) this.pool.release(v.car);
     this.list = []; this.oneWay = oneWay;
-    for (let i = 0; i < COUNT; i++) this.spawn(ps, 45, AHEAD);
+    for (let i = 0; i < this.count; i++) this.spawn(ps, 45, AHEAD);
   }
 
   spawn(ps, min, max) {
@@ -63,7 +63,7 @@ export class Traffic {
       }
       v.car.setLOD(Math.abs(rel));
     }
-    while (this.list.length < COUNT) {
+    while (this.list.length < this.count) {
       const n = this.list.length;
       this.spawn(ps, 260, AHEAD);
       if (this.list.length === n) break;
