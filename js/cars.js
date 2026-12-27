@@ -141,7 +141,7 @@ function prepareModel(src, cfg, paint) {
     pivot.position.copy(center); root.add(pivot); pivot.updateMatrixWorld();
     pivot.attach(node);
     wheels.push(pivot);
-    if (cfg.frontWheels.test(node.name)) front.push(pivot);
+    if (cfg.frontWheels ? cfg.frontWheels.test(node.name) : center.z < 0) front.push(pivot);
   }
   return { obj: root, wheels, front };
 }

@@ -35,3 +35,6 @@
 - مه حجمی تقریبی است (مه ارتفاعی)، نه ray-marching.
 - انعکاس سطح آب دریاچه تقریبی است.
 - در Low انعکاس، bloom، سایه و motion blur خاموش‌اند.
+
+## Credits
+[Mercedes Benz G-class W263](https://sketchfab.com/search?q=Mercedes+Benz+G-class+W263&type=models) by Lexyc16, CC BY 4.0. Rescaled and repainted in game.

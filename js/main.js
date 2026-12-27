@@ -14,6 +14,7 @@ const clamp = THREE.MathUtils.clamp;
 const SAVE = 'golden-pass-v1';
 const data = { coins: 0, owned: [STARTER], car: STARTER, colors: {}, up: {}, best: 0, oneWay: false, tilt: false, quality: 'Medium', muted: false };
 try { Object.assign(data, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch { /* storage blocked */ }
+if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])]; data.car = 4; }
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
 // ---------- renderer / scene ----------
@@ -265,6 +266,7 @@ function refreshMenu() {
   $('carName').textContent = c.name;
   const st = stats(browse);
   $('carInfo').textContent = `${Math.round(st.top * 3.6)} km/h · handling ${Math.round(st.handling * 100)} · brakes ${st.braking.toFixed(0)} · nitro ${st.nitro.toFixed(1)}s`;
+  if (c.credit) $('carInfo').textContent += ` · ${c.credit}`;
   const up = $('upgrades'); up.innerHTML = '';
   const paints = $('paints'); paints.innerHTML = '';
   if (owned) {
