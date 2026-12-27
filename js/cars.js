@@ -37,36 +37,67 @@ function paintMat(color) {
   return new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
 }
 
-// Deliberately anonymous shape: it stands in for a model that has not been supplied yet.
+// Procedural stand-in bodies: side profiles by body type, until a .glb is supplied.
 const phCache = new Map();
-function placeholder([L, W, H], paint, detailed) {
+const PROFILES = { // [length fraction (front is negative), height fraction]
+  sedan: [[[.5,.62],[.34,.67],[-.18,.63],[-.43,.52],[-.5,.36]], [[-.2,.61],[-.04,.96],[.16,.98],[.35,.65]]],
+  coupe: [[[.5,.64],[.38,.69],[-.18,.62],[-.43,.5],[-.5,.34]], [[-.18,.6],[.02,.95],[.14,.97],[.4,.67]]],
+  super: [[[.5,.72],[.27,.74],[-.2,.58],[-.45,.44],[-.5,.3]], [[-.25,.57],[-.01,.95],[.11,.96],[.35,.73]]],
+  tall:  [[[.5,.62],[-.2,.62],[-.47,.55],[-.5,.4]], [[-.2,.6],[-.09,.97],[.4,.98],[.49,.61]]],
+};
+function kind(name, H) {
+  if (H > 1.55 || /Avant|Range|Cayenne/.test(name)) return 'tall';
+  if (H < 1.3) return 'super';
+  return /911|M4|M8|GT-R|Supra|GT 63|CLS|RS7|Panamera|Challenger/.test(name) ? 'coupe' : 'sedan';
+}
+function extrude(shape, width, bevel, detailed) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: true, bevelSize: bevel * .7, bevelThickness: bevel, bevelSegments: detailed ? 4 : 1, curveSegments: detailed ? 14 : 4 });
+  g.translate(0, 0, -width / 2).rotateY(-Math.PI / 2);
+  return g;
+}
+function placeholder([L, W, H], paint, detailed, name) {
   const a = assets(), g = new THREE.Group(), wheels = [], front = [];
-  const key = `${L},${W},${H},${detailed}`;
-  if (!phCache.has(key)) phCache.set(key, {
-    body: new RoundedBoxGeometry(W, H * 0.46, L, detailed ? 6 : 1, Math.min(0.28, H * 0.18)),
-    cabin: new RoundedBoxGeometry(W * 0.82, H * 0.38, L * 0.5, detailed ? 6 : 1, H * 0.17),
-  });
-  const geo = phCache.get(key);
-  const body = new THREE.Mesh(geo.body, paint); body.position.y = H * 0.4;
-  const cabin = new THREE.Mesh(geo.cabin, a.glass); cabin.position.set(0, H * 0.76, L * 0.07);
-  g.add(body, cabin);
-  body.castShadow = cabin.castShadow = detailed;
-  const box = (w, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), m); o.position.set(x, y, z); g.add(o); };
-  for (const s of [-1, 1]) {
-    box(W * 0.26, 0.09, a.tail, s * W * 0.3, H * 0.47, L / 2 + 0.005);
-    box(W * 0.2, 0.1, a.head, s * W * 0.3, H * 0.44, -L / 2 - 0.005);
+  const r = 0.36, wz = L * 0.31, key = `${name},${detailed}`;
+  if (!phCache.has(key)) {
+    const [top, cab] = PROFILES[kind(name, H)], pt = ([u, v]) => [u * L, v * H];
+    const body = new THREE.Shape();
+    body.moveTo(-L / 2, .24);
+    for (const z of [-wz, wz]) { body.lineTo(z - r - .07, .24); body.absarc(z, r, r + .07, Math.PI, 0, true); body.lineTo(z + r + .07, .24); }
+    body.lineTo(L / 2, .28);
+    for (const p of top) body.lineTo(...pt(p));
+    const glass = new THREE.Shape(cab.map(p => new THREE.Vector2(...pt(p))));
+    const roof = new THREE.Shape([cab[1], cab[2]].map(p => new THREE.Vector2(...pt(p)))
+      .concat([cab[2], cab[1]].map(([u, v]) => new THREE.Vector2(u * L, v * H + .06))));
+    phCache.set(key, { body: extrude(body, W - .24, .11, detailed), glass: extrude(glass, W * .74, .08, detailed), roof: extrude(roof, W * .74, .08, detailed) });
   }
-  const r = 0.35;
+  const geo = phCache.get(key);
+  for (const [k, m] of [['body', paint], ['glass', a.glass], ['roof', paint]]) {
+    const o = new THREE.Mesh(geo[k], m); o.castShadow = detailed; g.add(o);
+  }
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); };
+  box(W * .62, .28, L * .86, a.tyre, 0, .4, 0);                 // underbody
+  box(W * .8, .1, .14, a.tyre, 0, .28, L / 2 + .05);            // diffuser
+  box(W * .5, .16, .06, a.tyre, 0, H * .3, -L / 2 - .08);       // grille
+  for (const s of [-1, 1]) {
+    box(W * .3, .06, .05, a.tail, s * W * .25, H * .53, L / 2 + .08);
+    box(W * .2, .07, .05, a.head, s * W * .29, H * .34, -L / 2 - .09);
+    box(.22, .12, .14, paint, s * (W / 2 + .06), H * .66, -L * .16);
+  }
   if (!shared.tyreGeo) {
-    shared.tyreGeo = new THREE.TorusGeometry(r - 0.1, 0.11, 12, 28).rotateY(Math.PI / 2);
-    shared.rimGeo = new THREE.CylinderGeometry(r - 0.13, r - 0.13, 0.2, 20).rotateZ(Math.PI / 2);
-    shared.spoke = new THREE.BoxGeometry(0.23, 0.05, (r - 0.14) * 2);
+    shared.tyreGeo = new THREE.CylinderGeometry(r, r, .27, 28).rotateZ(Math.PI / 2);
+    shared.rimGeo = new THREE.TorusGeometry(r * .66, .025, 8, 28).rotateY(Math.PI / 2);
+    shared.spoke = new THREE.BoxGeometry(.02, .045, r * 1.3);
   }
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const w = new THREE.Group();
-    w.position.set(x * (W / 2 - 0.1), r, z * L * 0.31);
+    w.position.set(x * (W / 2 - .13), r, z * wz);
     w.add(new THREE.Mesh(shared.tyreGeo, a.tyre));
-    if (detailed) w.add(new THREE.Mesh(shared.rimGeo, a.rim), new THREE.Mesh(shared.spoke, a.tyre));
+    if (detailed) {
+      const face = new THREE.Group(); face.position.x = x * .145;
+      face.add(new THREE.Mesh(shared.rimGeo, a.rim));
+      for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(shared.spoke, a.rim); sp.rotation.x = i * Math.PI / 5; face.add(sp); }
+      w.add(face);
+    }
     g.add(w); wheels.push(w); if (z < 0) front.push(w);
   }
   return { obj: g, wheels, front };
@@ -122,9 +153,9 @@ export class Car {
     this.paint = player ? paintMat(PAINTS[color]) : null;
     this.group = new THREE.Group();
     this.group.rotation.order = 'YXZ';
-    const ph = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], true);
+    const ph = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], true, cfg.name);
     this.lod0 = new THREE.Group(); this.lod0.add(ph.obj);
-    this.lod1 = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], false).obj;
+    this.lod1 = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], false, cfg.name).obj;
     this.lod1.visible = false;
     this.wheels = ph.wheels; this.front = ph.front;
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size[1] * 1.45, cfg.size[0] * 1.3), a.blob);

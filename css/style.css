@@ -37,3 +37,15 @@ button.on{background:rgba(255,170,60,.8);color:#111}
 #result{text-align:center;line-height:1.8}
 
 #upgrades{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+
+#menu{display:grid;grid-template-columns:1fr 310px;grid-template-rows:auto auto 1fr auto;column-gap:12px;row-gap:4px;overflow:hidden}
+#menu h1{grid-area:1/1;justify-self:start;font-size:22px}
+#menu .coins{grid-area:2/1;justify-self:start}
+#menu .spacer{display:none}
+#side{grid-area:1/2/4/3;display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0;background:rgba(8,10,18,.5);border-radius:14px;padding:8px;touch-action:pan-y}
+#side button{touch-action:pan-y}
+#carName{min-width:0;flex:1;font-size:15px}
+#upgrades{display:grid;grid-template-columns:1fr 1fr;max-width:none}
+#upgrades button{font-size:11px;padding:7px 4px}
+#menu .opts{grid-area:4/1;justify-content:flex-start;align-self:end}
+#menu #playBtn{grid-area:4/2;width:100%}
