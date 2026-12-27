@@ -346,7 +346,7 @@ function frame(now) {
 
   const g = player.group, kmh = state === 'crash' ? crash.speed * 3.6 : S.v * 3.6;
   if (state === 'play' || state === 'menu') {
-    g.position.set(S.x, 0, 0);
+    g.position.set(state === 'menu' ? 0 : S.x, 0, 0);
     g.rotation.set(input.gas ? 0.008 : input.brake ? -0.018 : 0, roadYaw(S.s, S.s) - S.steer * 0.075, S.steer * 0.018 * Math.min(1, S.v / 30));
     player.animate(dt, state === 'play' ? S.v : 0, S.steer);
     player.nitro(!!input.nitro);
@@ -360,9 +360,9 @@ function frame(now) {
     const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, stats: 0.18, settings: -0.18 }[$('menu').dataset.s] || 0;
     camera.userData.shift = (camera.userData.shift || 0) + (shift - (camera.userData.shift || 0)) * Math.min(1, real * 4);
     camera.setViewOffset(innerWidth, innerHeight, camera.userData.shift * innerWidth, 0, innerWidth, innerHeight);
-    camPos.set(S.x + Math.sin(a) * 8.5, 2.3, Math.cos(a) * 8.5);
+    camPos.set(Math.sin(a) * 6.8, 2, Math.cos(a) * 6.8);
     camera.position.copy(camPos);
-    look.set(S.x, 0.4, 0);
+    look.set(0, 0.4, 0);
     camera.fov = 55;
   } else if (state === 'crash' || state === 'over') {
     camPos.lerp(look.set(S.x - crash.side * 6, 2.4, 6), Math.min(1, real * 1.6));

@@ -38,3 +38,5 @@ button.on{background:rgba(255,170,60,.8);color:#111}
 
 #upgrades{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
 
+
+#speedo{left:auto;right:185px;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:none}
