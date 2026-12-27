@@ -1,0 +1,37 @@
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,sans-serif;touch-action:none}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+button{background:rgba(10,14,22,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;font:600 14px system-ui;padding:10px 12px;touch-action:none}
+button.on{background:rgba(255,170,60,.8);color:#111}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud button{pointer-events:auto}
+#top{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px;text-shadow:0 1px 4px #000}
+#top b{font-size:24px;display:block}#top small{opacity:.7;font-size:10px}
+#popup{text-align:center;font:800 22px system-ui;color:#ffcf6b;text-shadow:0 2px 6px #000;height:30px}
+#speedo{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 98px);transform:translateX(-50%);width:120px;text-align:center;text-shadow:0 1px 4px #000}
+#speedo svg{width:120px;height:120px}
+#speedo path{fill:none;stroke-width:7;stroke-linecap:round}
+#speedo .bg{stroke:rgba(0,0,0,.4)}
+#arc{stroke:#ffb347;stroke-dasharray:236;stroke-dashoffset:236}
+#speedo b{position:absolute;top:36px;left:0;right:0;font-size:32px}
+#speedo small{position:absolute;top:74px;left:0;right:0;font-size:11px;opacity:.8}
+#nitroBar{height:5px;background:rgba(0,0,0,.45);border-radius:3px;margin-top:-16px;overflow:hidden}
+#nitroBar i{display:block;height:100%;width:100%;background:#4cc6ff}
+#pads button{position:absolute;width:72px;height:72px;bottom:calc(env(safe-area-inset-bottom) + 14px)}
+#bLeft{left:10px}#bRight{left:88px}#bGas{right:10px}#bBrake{right:88px}#bNitro{right:10px;bottom:calc(env(safe-area-inset-bottom) + 94px)!important;color:#7dd8ff}
+#pads.tilt #bLeft,#pads.tilt #bRight{display:none}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 14px);text-shadow:0 1px 4px #000;overflow-y:auto}
+.panel h1{letter-spacing:6px;font-size:26px}
+.spacer{flex:1;min-height:150px}
+.row{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+#carName{min-width:220px;text-align:center;font-weight:700;font-size:17px}
+#carInfo{font-size:12px;opacity:.85;text-align:center}
+#upgrades{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;max-width:360px}
+#upgrades button{font-size:12px}
+.swatch{width:30px;height:30px;border-radius:50%;padding:0}
+.swatch.on{border:3px solid #fff}
+.opts button{font-size:12px;padding:8px}
+.big{width:220px;padding:14px;font-size:20px;background:linear-gradient(#ffb347,#e8701a);color:#1a0d00;border:0;text-shadow:none}
+#over{justify-content:center;background:rgba(0,0,0,.45)}
+#result{text-align:center;line-height:1.8}

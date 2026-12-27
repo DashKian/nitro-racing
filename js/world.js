@@ -1,0 +1,237 @@
+// Endless road and scenery. The player stays at z = 0; everything is placed by distance `s`.
+import * as THREE from 'three';
+import * as TX from './textures.js';
+const { hash, fbm } = TX;
+
+const cx = s => 38 * Math.sin(s / 230) + 17 * Math.sin(s / 97 + 2);
+const dcx = s => 38 / 230 * Math.cos(s / 230) + 17 / 97 * Math.cos(s / 97 + 2);
+export const curvature = s => -38 / 230 ** 2 * Math.sin(s / 230) - 17 / 97 ** 2 * Math.sin(s / 97 + 2);
+/** world x of the road centre at distance s, seen from a player at distance ps */
+export const roadX = (s, ps) => cx(s) - cx(ps) - dcx(ps) * (s - ps);
+export const roadYaw = (s, ps) => -Math.atan(dcx(s) - dcx(ps));
+
+const STEP = 3, ROWS = 220, BACK = 10;
+
+// A ribbon along the road. profile(s, j) -> [x offset, y, u]
+class Strip {
+  constructor(scene, cols, profile, material, vTile, { normals = true, colors = null, flip = false } = {}) {
+    Object.assign(this, { cols, profile, vTile, normals, colors, row0: null });
+    const g = new THREE.BufferGeometry(), n = cols * ROWS, idx = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    if (colors) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    for (let r = 0; r < ROWS - 1; r++) for (let j = 0; j < cols - 1; j++) {
+      const a = r * cols + j, b = a + 1, c = a + cols, d = c + 1;
+      flip ? idx.push(a, c, b, b, c, d) : idx.push(a, b, c, b, d, c);
+    }
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    scene.add(this.mesh);
+  }
+  update(ps) {
+    const g = this.mesh.geometry, p = g.attributes.position, uv = g.attributes.uv, col = g.attributes.color;
+    const row0 = Math.floor(ps / STEP) - BACK, dirty = row0 !== this.row0;
+    const vBase = Math.floor(ps / this.vTile) * this.vTile;
+    let i = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const s = (row0 + r) * STEP, off = roadX(s, ps);
+      for (let j = 0; j < this.cols; j++, i++) {
+        const [x, y, u] = this.profile(s, j);
+        p.setXYZ(i, off + x, y, ps - s);
+        uv.setXY(i, u, (s - vBase) / this.vTile);
+        if (col && dirty && this.colors) { const k = this.colors(s, j, y); col.setXYZ(i, k, k, k); }
+      }
+    }
+    p.needsUpdate = uv.needsUpdate = true;
+    if (dirty) {
+      if (col) col.needsUpdate = true;
+      if (this.normals) g.computeVertexNormals();
+      this.row0 = row0;
+    }
+  }
+}
+
+export class World {
+  constructor(scene) {
+    this.scene = scene;
+    this.hideInReflection = [];
+    const road = TX.roadTextures();
+    this.roadMaps = road;
+    this.roadMat = new THREE.MeshStandardMaterial({
+      map: road.two, normalMap: road.normal, roughnessMap: road.rough, roughness: 1, metalness: 0
+    });
+    const rock = TX.rockTextures([150, 122, 104]), ground = TX.rockTextures([105, 92, 60], 10),
+      moss = TX.rockTextures([72, 82, 48], 8), wall = TX.stoneWallTexture();
+    const std = (t, extra = {}) => new THREE.MeshStandardMaterial(
+      { map: t.map, normalMap: t.normal, roughness: 0.95, ...extra });
+    const rockMat = std(rock, { vertexColors: true }), groundMat = std(ground, { vertexColors: true });
+
+    this.strips = [];
+    const add = (hide, ...a) => {
+      const s = new Strip(scene, ...a); this.strips.push(s);
+      if (hide) this.hideInReflection.push(s.mesh);
+      return s;
+    };
+    // road
+    add(true, 2, (s, j) => [(j - 0.5) * TX.ROAD_W, 0, j], this.roadMat, TX.ROAD_TILE, { normals: false });
+    // shoulders; vertex colours darken the corner against the wall (ambient occlusion)
+    add(true, 3, (s, j) => [[8.2, 9.6, 11][j], [-0.01, 0, 0][j], j], groundMat, 6,
+      { colors: (s, j) => [1, 0.85, 0.35][j] });
+    add(true, 2, (s, j) => [[-9.3, -8.2][j], -0.01, j], groundMat, 6, { colors: (s, j) => [0.6, 1][j] });
+    // stone retaining wall under the rock face, and down to the lake
+    const wallH = s => 1.1 + 0.9 * fbm(s / 90, 3);
+    add(false, 3, (s, j) => [[11, 11.15, 11.7][j], [0, wallH(s), wallH(s) + 0.05][j], [0, 1, 1.3][j]],
+      std(wall, { vertexColors: true, side: THREE.DoubleSide }), 4, { colors: (s, j) => [0.4, 1, 0.9][j] });
+    add(false, 2, (s, j) => [[-9.4, -9.3][j], [-1.6, 0][j], j * 0.6],
+      std(wall, { side: THREE.DoubleSide }), 4);
+    // rock face on the right
+    add(false, 9, (s, j) => {
+      const big = Math.max(0, fbm(s / 140, 7) - 0.28) * 55, n = fbm(s / 11, j * 1.7, 4);
+      const k = j / 8;
+      return [11.7 + k * 26 + (j ? (n - .5) * 8 : 0), wallH(s) + Math.pow(k, 0.6) * big * (0.6 + n), k * 4];
+    }, rockMat, 14, { colors: (s, j) => j === 0 ? 0.45 : 0.75 + 0.25 * hash(j + Math.floor(s / 9)) });
+    add(false, 5, (s, j) => {
+      const top = Math.max(0, fbm(s / 140, 7) - 0.28) * 55 * (0.6 + fbm(s / 11, 13.6, 4));
+      return [37.7 + j * 22 + (j ? 0 : (fbm(s / 11, 13.6, 4) - .5) * 8), wallH(s) + top - j * j * 1.5, j * 2];
+    }, std(moss), 30);
+    // far shore beyond the lake
+    this.shore = (s, j) => [-70, -76, -95, -130, -200, -300][j];
+    this.shoreY = (s, j) => [-2, 0.5, 5 + 8 * fbm(s / 80, 1), 14 + 22 * fbm(s / 120, 2), 30 + 45 * fbm(s / 200, 4), 20][j];
+    add(false, 6, (s, j) => [this.shore(s, j), this.shoreY(s, j), j * 2], std(moss), 30, { flip: true });
+
+    this.buildWater();
+    this.buildProps();
+  }
+
+  buildWater() {
+    const n = TX.rockTextures([128, 128, 128], 5).normal;
+    n.repeat.set(10, 40);
+    this.waterMat = new THREE.MeshStandardMaterial({
+      color: 0x24404a, roughness: 0.12, metalness: 0.2, normalMap: n, normalScale: new THREE.Vector2(0.12, 0.12)
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(240, 1100), this.waterMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(-129, -0.7, -420);
+    this.scene.add(m); this.water = m; this.hideInReflection.push(m);
+  }
+
+  inst(geo, mat, count, shadow = true) {
+    const m = new THREE.InstancedMesh(geo, mat, count);
+    m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = false;
+    this.scene.add(m); return m;
+  }
+
+  buildProps() {
+    const tex = TX.pineTexture();
+    const pine = new THREE.BufferGeometry();
+    const pos = [], uv = [], nor = [], idx = [];
+    for (let k = 0; k < 3; k++) {
+      const a = k * Math.PI / 3, c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5, b = k * 4;
+      pos.push(-c, 0, -s, c, 0, s, -c, 1.9, -s, c, 1.9, s);
+      uv.push(0, 0, 1, 0, 0, 1, 1, 1);
+      for (let i = 0; i < 4; i++) nor.push(0, 1, 0);
+      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+    pine.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    pine.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    pine.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    pine.setIndex(idx);
+    const pineMat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+    this.trees = this.inst(pine, pineMat, 900);
+    this.treeDensity = 1;
+
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.85, roughness: 0.38 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 0.9 });
+    this.posts = this.inst(new THREE.BoxGeometry(0.12, 0.75, 0.12), metal, 240);
+    for (const x of [-8.35, 8.55])
+      this.strips.push(new Strip(this.scene, 5, (s, j) =>
+        [x, [0.5, 0.58, 0.66, 0.74, 0.82][j], j / 4],
+        new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.85, roughness: 0.35, side: THREE.DoubleSide }), 4));
+    // corrugate the rails
+    for (const st of this.strips.slice(-2)) {
+      const base = st.profile;
+      st.profile = (s, j) => { const [x, y, u] = base(s, j); return [x + (j % 2 ? 0.07 : 0), y, u]; };
+      st.mesh.castShadow = true;
+    }
+
+    const pole = new THREE.CylinderGeometry(0.13, 0.18, 9, 8); pole.translate(0, 4.5, 0);
+    this.poles = this.inst(pole, wood, 16);
+    this.arms = this.inst(new THREE.BoxGeometry(2, 0.12, 0.12), wood, 16);
+    for (const dx of [-0.85, 0.85]) {
+      const w = new Strip(this.scene, 2, (s, j) => {
+        const t = ((s % 40) + 40) % 40 / 40;
+        return [10.3 + dx, 8.55 - 4 * 0.6 * t * (1 - t) + j * 0.025, j];
+      }, new THREE.MeshBasicMaterial({ color: 0x14100d, side: THREE.DoubleSide }), 10, { normals: false });
+      this.strips.push(w);
+    }
+
+    const texts = [['SPEED\n120', '#8a1f1f'], ['CURVES\nAHEAD', '#a96a00'], ['LAKE VIEW\n2 km', '#165c3a'], ['SUMMIT\n14 km', '#174a7c']];
+    this.signs = texts.map(([t, c]) => {
+      const g = new THREE.Group();
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.2),
+        new THREE.MeshStandardMaterial({ map: TX.signTexture(t, c), roughness: 0.5 }));
+      board.position.y = 2.4;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 0.1), metal);
+      post.position.set(0, 1.1, -0.06);
+      g.add(board, post); this.scene.add(g); return g;
+    });
+    this.tmp = new THREE.Object3D();
+  }
+
+  put(mesh, i, x, y, z, sx = 1, sy = 1, ry = 0) {
+    const o = this.tmp;
+    o.position.set(x, y, z); o.scale.set(sx, sy, sx); o.rotation.set(0, ry, 0); o.updateMatrix();
+    mesh.setMatrixAt(i, o.matrix);
+  }
+
+  setOneWay(v) { this.roadMat.map = v ? this.roadMaps.one : this.roadMaps.two; this.roadMat.needsUpdate = true; }
+
+  update(ps, time) {
+    for (const s of this.strips) s.update(ps);
+    this.waterMat.normalMap.offset.set(time * 0.012, (ps / 27.5 + time * 0.02) % 1);
+
+    let n = 0;
+    const max = Math.floor(900 * this.treeDensity);
+    const base = Math.floor(ps / 5);
+    for (let k = -4; k < 110 && n < max; k++) {
+      const id = base + k, s = id * 5, off = roadX(s, ps), z = ps - s;
+      // far shore forest
+      for (let t = 0; t < 5 && n < max; t++) {
+        const r = hash(id * 13 + t), j = 1 + Math.floor(r * 3), f = hash(id * 7 + t * 3);
+        const x = this.shore(s, j) + (this.shore(s, j + 1) - this.shore(s, j)) * f;
+        const y = this.shoreY(s, j) + (this.shoreY(s, j + 1) - this.shoreY(s, j)) * f;
+        const h = 3 + hash(id + t) * 3.5;
+        this.put(this.trees, n++, off + x, y - 0.6, z - hash(t + id * 3) * 5, h * 1.1, h, r * 6);
+      }
+      // roadside pines where the rock face is low
+      if (fbm(s / 140, 7) < 0.4) for (let t = 0; t < 3 && n < max; t++) {
+        const h = 3 + hash(id * 3 + t) * 3;
+        this.put(this.trees, n++, off + 14 + t * 6, 1 + Math.pow((2.3 + t * 6) / 26, 0.6) * Math.max(0, fbm(s / 140, 7) - 0.28) * 55, z - hash(id * 5 + t) * 5, h, h, t + id);
+      }
+    }
+    this.trees.count = n; this.trees.instanceMatrix.needsUpdate = true;
+
+    const pb = Math.floor(ps / 5) * 5;
+    for (let i = 0; i < 120; i++) {
+      const s = pb + (i - 6) * 5, off = roadX(s, ps);
+      this.put(this.posts, i * 2, off - 8.4, 0.37, ps - s);
+      this.put(this.posts, i * 2 + 1, off + 8.65, 0.37, ps - s);
+    }
+    this.posts.instanceMatrix.needsUpdate = true;
+    const qb = Math.floor(ps / 40) * 40;
+    for (let i = 0; i < 16; i++) {
+      const s = qb + (i - 1) * 40, x = roadX(s, ps) + 10.3;
+      this.put(this.poles, i, x, 0, ps - s);
+      this.put(this.arms, i, x, 8.5, ps - s);
+    }
+    this.poles.instanceMatrix.needsUpdate = this.arms.instanceMatrix.needsUpdate = true;
+    this.signs.forEach((g, i) => {
+      const gap = 180, loop = gap * 4;
+      const s = Math.floor((ps - 20 - i * gap) / loop) * loop + loop + i * gap;
+      g.position.set(roadX(s, ps) + 9.7, 0, ps - s);
+      g.rotation.y = roadYaw(s, ps);
+    });
+  }
+}

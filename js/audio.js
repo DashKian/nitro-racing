@@ -1,0 +1,49 @@
+// All sounds are synthesised with WebAudio, so there are no audio files.
+export class Sound {
+  constructor() { this.muted = false; }
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const c = this.ctx = new AC();
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.7; this.master.connect(c.destination);
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const filter = (type, f, out) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.connect(out); return n; };
+    const gain = out => { const g = c.createGain(); g.gain.value = 0; g.connect(out); return g; };
+    this.engGain = gain(this.master);
+    this.engFilter = filter('lowpass', 600, this.engGain);
+    this.osc = [['sawtooth', 1], ['square', 0.5], ['sawtooth', 2.01]].map(([type, mult]) => {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = 50 * mult;
+      o.connect(this.engFilter); o.start(); return [o, mult];
+    });
+    const loop = node => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(node); s.start(); };
+    this.windGain = gain(this.master); loop(filter('bandpass', 500, this.windGain));
+    this.nitroGain = gain(this.master); loop(filter('highpass', 2200, this.nitroGain));
+  }
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.7; }
+  update(kmh, gas, nitro, active) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
+    const gears = [0, 60, 105, 150, 195, 240, 290, 420];
+    let g = 1; while (g < gears.length - 1 && kmh > gears[g]) g++;
+    const rpm = Math.min(1, Math.max(0, (kmh - gears[g - 1] * 0.6) / (gears[g] - gears[g - 1] * 0.6)));
+    for (const [o, mult] of this.osc) set(o.frequency, (42 + rpm * 110 + g * 6) * mult);
+    set(this.engFilter.frequency, 350 + rpm * 900 + (gas ? 700 : 0));
+    set(this.engGain.gain, active ? 0.09 + (gas ? 0.07 : 0) : 0);
+    set(this.windGain.gain, active ? Math.min(0.45, (kmh / 320) ** 2 * 0.6) : 0);
+    set(this.nitroGain.gain, active && nitro ? 0.22 : 0);
+  }
+  burst(freq, dur, vol, type = 'lowpass') {
+    if (!this.ctx) return;
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    s.buffer = this.noise; f.type = type;
+    f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq / 8, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(); s.stop(t + dur);
+  }
+  whoosh() { this.burst(2400, 0.35, 0.35, 'bandpass'); }
+  crash() { this.burst(5000, 1.6, 1.1); this.burst(300, 0.9, 1.4); setTimeout(() => this.burst(3500, 0.5, 0.5, 'highpass'), 180); }
+}

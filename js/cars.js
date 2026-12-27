@@ -1,0 +1,176 @@
+// Car loading (.glb), neutral placeholder, paint, wheels, LOD, nitro flames and pooling.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { CARS, PAINTS } from './config.js';
+import { blobTexture } from './textures.js';
+
+const loader = new GLTFLoader();
+const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
+loader.setDRACOLoader(draco);
+loader.setMeshoptDecoder(MeshoptDecoder);
+const cache = new Map();
+const load = url => {
+  if (!cache.has(url)) cache.set(url, loader.loadAsync(url).then(g => g.scene).catch(() => null));
+  return cache.get(url);
+};
+
+let shared;
+function assets() {
+  if (shared) return shared;
+  const std = p => new THREE.MeshStandardMaterial(p);
+  shared = {
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x0b1016, roughness: 0.06, metalness: 0.4, clearcoat: 1 }),
+    tyre: std({ color: 0x0c0c0d, roughness: 0.85 }),
+    rim: std({ color: 0x8a8d92, metalness: 0.95, roughness: 0.3 }),
+    tail: std({ color: 0x300000, emissive: 0xff1508, emissiveIntensity: 2.4 }),
+    head: std({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 1.6 }),
+    flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.2, 6), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    blob: new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, opacity: 0.75, depthWrite: false }),
+    traffic: PAINTS.map(c => paintMat(c)),
+  };
+  return shared;
+}
+function paintMat(color) {
+  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
+}
+
+// Deliberately anonymous shape: it stands in for a model that has not been supplied yet.
+const phCache = new Map();
+function placeholder([L, W, H], paint, detailed) {
+  const a = assets(), g = new THREE.Group(), wheels = [], front = [];
+  const key = `${L},${W},${H},${detailed}`;
+  if (!phCache.has(key)) phCache.set(key, {
+    body: new RoundedBoxGeometry(W, H * 0.46, L, detailed ? 6 : 1, Math.min(0.28, H * 0.18)),
+    cabin: new RoundedBoxGeometry(W * 0.82, H * 0.38, L * 0.5, detailed ? 6 : 1, H * 0.17),
+  });
+  const geo = phCache.get(key);
+  const body = new THREE.Mesh(geo.body, paint); body.position.y = H * 0.4;
+  const cabin = new THREE.Mesh(geo.cabin, a.glass); cabin.position.set(0, H * 0.76, L * 0.07);
+  g.add(body, cabin);
+  body.castShadow = cabin.castShadow = detailed;
+  const box = (w, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), m); o.position.set(x, y, z); g.add(o); };
+  for (const s of [-1, 1]) {
+    box(W * 0.26, 0.09, a.tail, s * W * 0.3, H * 0.47, L / 2 + 0.005);
+    box(W * 0.2, 0.1, a.head, s * W * 0.3, H * 0.44, -L / 2 - 0.005);
+  }
+  const r = 0.35;
+  if (!shared.tyreGeo) {
+    shared.tyreGeo = new THREE.TorusGeometry(r - 0.1, 0.11, 12, 28).rotateY(Math.PI / 2);
+    shared.rimGeo = new THREE.CylinderGeometry(r - 0.13, r - 0.13, 0.2, 20).rotateZ(Math.PI / 2);
+    shared.spoke = new THREE.BoxGeometry(0.23, 0.05, (r - 0.14) * 2);
+  }
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const w = new THREE.Group();
+    w.position.set(x * (W / 2 - 0.1), r, z * L * 0.31);
+    w.add(new THREE.Mesh(shared.tyreGeo, a.tyre));
+    if (detailed) w.add(new THREE.Mesh(shared.rimGeo, a.rim), new THREE.Mesh(shared.spoke, a.tyre));
+    g.add(w); wheels.push(w); if (z < 0) front.push(w);
+  }
+  return { obj: g, wheels, front };
+}
+
+function prepareModel(src, cfg, paint) {
+  const root = new THREE.Group(), model = src.clone(true);
+  model.rotation.y = cfg.rotationY;
+  root.add(model);
+  let box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  model.scale.multiplyScalar(cfg.scale ?? cfg.size[0] / Math.max(size.z, 0.001));
+  box = new THREE.Box3().setFromObject(root);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
+  root.updateMatrixWorld(true);
+
+  const nodes = [];
+  model.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      const convert = m => {
+        if (cfg.paint.test(m.name)) {
+          if (paint) { paint.map = m.map; paint.normalMap = m.normalMap; paint.needsUpdate = true; return paint; }
+          const p = paintMat(m.color); p.map = m.map; p.normalMap = m.normalMap; return p;
+        }
+        if (cfg.tail.test(m.name)) { const t = m.clone(); t.emissive = new THREE.Color(0xff1508); t.emissiveIntensity = 2.4; return t; }
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
+    }
+    if (cfg.wheels.test(o.name)) {
+      for (let p = o.parent; p && p !== model; p = p.parent) if (cfg.wheels.test(p.name)) return;
+      nodes.push(o);
+    }
+  });
+  const wheels = [], front = [];
+  for (const node of nodes) {
+    const center = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+    const pivot = new THREE.Group();
+    pivot.position.copy(center); root.add(pivot); pivot.updateMatrixWorld();
+    pivot.attach(node);
+    wheels.push(pivot);
+    if (cfg.frontWheels.test(node.name)) front.push(pivot);
+  }
+  return { obj: root, wheels, front };
+}
+
+export class Car {
+  constructor(id, { player = false, color = 0 } = {}) {
+    const cfg = CARS[id], a = assets();
+    Object.assign(this, { id, cfg, length: cfg.size[0], width: cfg.size[1] });
+    this.paint = player ? paintMat(PAINTS[color]) : null;
+    this.group = new THREE.Group();
+    this.group.rotation.order = 'YXZ';
+    const ph = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], true);
+    this.lod0 = new THREE.Group(); this.lod0.add(ph.obj);
+    this.lod1 = placeholder(cfg.size, this.paint || a.traffic[id % a.traffic.length], false).obj;
+    this.lod1.visible = false;
+    this.wheels = ph.wheels; this.front = ph.front;
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size[1] * 1.45, cfg.size[0] * 1.3), a.blob);
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; blob.renderOrder = 1;
+    this.blob = blob;
+    this.group.add(this.lod0, this.lod1, blob);
+    this.flames = [];
+    if (player) {
+      const cone = new THREE.ConeGeometry(0.075, 0.9, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.45);
+      for (const x of cfg.exhaust) {
+        const f = new THREE.Mesh(cone, a.flame);
+        f.position.set(x, cfg.exhaustY, cfg.size[0] / 2); f.visible = false;
+        this.flames.push(f); this.group.add(f);
+      }
+    }
+    load(cfg.file).then(src => {
+      if (!src) return;
+      const m = prepareModel(src, cfg, this.paint);
+      this.lod0.clear(); this.lod0.add(m.obj);
+      this.wheels = m.wheels; this.front = m.front;
+    });
+    if (cfg.lodFile) load(cfg.lodFile).then(src => {
+      if (!src) return;
+      const m = prepareModel(src, { ...cfg, scale: null }, this.paint);
+      this.lod1.clear(); this.lod1.add(m.obj);
+    });
+  }
+  setColor(i) { this.paint?.color.set(PAINTS[i]); }
+  setLOD(dist) {
+    const far = dist > (this.cfg.lodFile ? 70 : 160);
+    this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 90;
+  }
+  animate(dt, speed, steer = 0) {
+    for (const w of this.wheels) w.rotation.x -= speed * dt / 0.35;
+    for (const w of this.front) { w.rotation.order = 'YXZ'; w.rotation.y = -steer * 0.28; }
+  }
+  nitro(on) {
+    for (const f of this.flames) { f.visible = on; if (on) f.scale.z = 0.7 + Math.random() * 0.7; }
+  }
+}
+
+export class Pool {
+  constructor(scene) { this.scene = scene; this.free = CARS.map(() => []); }
+  get(id) {
+    const c = this.free[id].pop() || new Car(id);
+    this.scene.add(c.group); return c;
+  }
+  release(c) { this.scene.remove(c.group); this.free[c.id].push(c); }
+}
