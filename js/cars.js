@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARS, PAINTS } from './config.js';
 import { blobTexture } from './textures.js';
 
@@ -12,10 +13,32 @@ const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/thr
 loader.setDRACOLoader(draco);
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
-const load = url => {
-  if (!cache.has(url)) cache.set(url, loader.loadAsync(url).then(g => g.scene).catch(() => null));
+const load = (url, cfg) => {
+  if (!cache.has(url)) cache.set(url, loader.loadAsync(url).then(g => merge(g.scene, cfg)).catch(() => null));
   return cache.get(url);
 };
+
+// Join static meshes that share a material: far fewer draw calls on detailed models.
+function merge(root, cfg) {
+  if (!cfg?.heavy) return root;
+  root.updateMatrixWorld(true);
+  const groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    for (let p = o; p; p = p.parent) if (cfg.wheels.test(p.name)) return;
+    const key = o.material.uuid + Object.keys(o.geometry.attributes).sort() + !!o.geometry.index;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geo = mergeGeometries(list.map(o => o.geometry.clone().applyMatrix4(o.matrixWorld)));
+    if (!geo) continue;
+    root.attach(new THREE.Mesh(geo, list[0].material));
+    for (const o of list) o.removeFromParent();
+  }
+  return root;
+}
 
 let shared;
 function assets() {
@@ -171,7 +194,7 @@ export class Car {
         this.flames.push(f); this.group.add(f);
       }
     }
-    load(cfg.file).then(src => {
+    if (player || !cfg.heavy) load(cfg.file, cfg).then(src => {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
       this.lod0.clear(); this.lod0.add(m.obj);

@@ -38,3 +38,6 @@
 
 ## Credits
 [Mercedes Benz G-class W263](https://sketchfab.com/search?q=Mercedes+Benz+G-class+W263&type=models) by Lexyc16, CC BY 4.0. Rescaled and repainted in game.
+- [2022 BMW M5 CS](https://sketchfab.com/3d-models/2022-bmw-m5-cs-dc34c3fd9056460da48317ce0ff6b998) by Ddiaz Design, CC BY-NC-SA 4.0 (non-commercial)
+- [PORSHE GT3 RS](https://sketchfab.com/3d-models/porshe-gt3-rs-699799e735854ef582ae2aeea90b05d2) by blenderbett, CC BY 4.0
+- [Mercedes Benz Cls 63](https://sketchfab.com/3d-models/mercedes-benz-cls-63-22c7bc280dcd4552bbd5e6868a94d21f) by romanian_guy_0069, CC BY 4.0

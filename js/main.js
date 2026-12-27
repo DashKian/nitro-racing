@@ -15,6 +15,7 @@ const SAVE = 'golden-pass-v1';
 const data = { coins: 0, owned: [STARTER], car: STARTER, colors: {}, up: {}, best: 0, oneWay: false, tilt: false, quality: 'Medium', muted: false };
 try { Object.assign(data, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch { /* storage blocked */ }
 if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])]; data.car = 4; }
+if (!data.m2) { data.m2 = true; data.owned = [...new Set([...data.owned, 0, 2, 5])]; data.car = 0; }
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
 // ---------- renderer / scene ----------
