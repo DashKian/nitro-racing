@@ -57,7 +57,7 @@ function assets() {
   return shared;
 }
 function paintMat(color) {
-  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
+  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
 }
 
 // Procedural stand-in bodies: side profiles by body type, until a .glb is supplied.

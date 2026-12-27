@@ -1,4 +1,5 @@
 import { CARS } from './config.js';
+import { showroom } from './showroom.js';
 const $ = id => document.getElementById(id), G = window.game, d = G.data, menu = $('menu');
 const icon = p => `<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
 d.stats ||= { runs: 0, km: 0, near: 0 }; d.claimed ||= [];
@@ -11,13 +12,21 @@ const page = document.createElement('div'); page.id = 'page';
 menu.append(bar, nav, page);
 for (const [s, label, p] of [
   ['home', 'Home', 'M3 11l9-8 9 8M5 10v10h14V10'], ['garage', 'Garage', 'M3 16v-4l2-6h14l2 6v4zM6 16v3M18 16v3'],
-  ['missions', 'Missions', 'M5 21V4h13l-3 4 3 4H5'], ['daily', 'Daily reward', 'M4 9h16v12H4zM4 9V6h16v3M12 6v15'],
-  ['stats', 'Statistics', 'M5 21V11M12 21V4M19 21v-7'], ['settings', 'Settings', 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4']]) {
-  const b = document.createElement('button'); b.innerHTML = icon(p) + label; b.onclick = () => go(s); nav.append(b);
+  ['missions', 'Missions', 'M5 21V4h13l-3 4 3 4H5'], ['daily', 'Daily', 'M4 9h16v12H4zM4 9V6h16v3M12 6v15'],
+  ['achieve', 'Awards', 'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8'], ['shop', 'Shop', 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2'],
+  ['stats', 'Stats', 'M5 21V11M12 21V4M19 21v-7'], ['settings', 'Settings', 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4']]) {
+  const b = document.createElement('button'); b.innerHTML = icon(p) + label; b.dataset.s = s; b.onclick = () => go(s); nav.append(b);
 }
 
 const MISSIONS = [['Finish 3 races', 'runs', 3, 500], ['Drive 10 km in total', 'km', 10, 1000], ['Make 25 near misses', 'near', 25, 1500],
   ['Finish 25 races', 'runs', 25, 3000], ['Drive 100 km in total', 'km', 100, 6000], ['Make 250 near misses', 'near', 250, 8000]];
+const AWARDS = [['First race', 'runs', 1], ['Road veteran: 50 km', 'km', 50], ['Daredevil: 100 near misses', 'near', 100], ['Marathon: 500 km', 'km', 500]];
+const profile = document.createElement('button'); profile.id = 'profile';
+const gear = document.createElement('button'); gear.id = 'gear'; gear.ariaLabel = 'Settings'; gear.innerHTML = icon('M4 7h16M4 12h16M4 17h16'); gear.onclick = () => go('settings');
+bar.insertBefore(profile, level); bar.append(gear);
+const NAMES = ['Racer', 'Ace', 'Ghost', 'Falcon', 'Viper', 'Shah'];
+profile.onclick = () => { d.name = NAMES[(NAMES.indexOf(d.name || 'Racer') + 1) % NAMES.length]; G.save(); render(); };
+const room = showroom(G.scene);
 const today = () => new Date().toDateString();
 const reward = n => { d.coins += n; G.save(); G.refresh(); render(); };
 function item(text, label, enabled, fn) {
@@ -28,6 +37,11 @@ function item(text, label, enabled, fn) {
 function render() {
   const s = menu.dataset.s; page.innerHTML = '';
   level.textContent = `Level ${1 + Math.floor(d.stats.km / 5)}`;
+  profile.textContent = '👤 ' + (d.name || 'Racer');
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  room(!menu.classList.contains('hidden'));
+  if (s === 'achieve') for (const [t, k, goal] of AWARDS) item(`${d.stats[k] >= goal ? '🏆' : '🔒'} ${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`);
+  if (s === 'shop') CARS.forEach((c, i) => { if (!d.owned.includes(i)) item(`${c.name}<br><small>🪙 ${c.price}</small>`, 'View', true, () => { go('garage'); G.pick(i); }); });
   if (s === 'missions') MISSIONS.forEach(([t, k, goal, coins], i) => {
     const done = d.claimed.includes(i);
     item(`${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`, done ? 'Claimed' : `Claim ${coins}`, !done && d.stats[k] >= goal, () => { d.claimed.push(i); reward(coins); });

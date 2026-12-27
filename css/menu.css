@@ -28,3 +28,22 @@ body,button{font-family:Saira,system-ui,sans-serif}
 #load b{font:italic 800 46px Saira,sans-serif}#load .track{width:320px;height:4px;background:#ffffff22}#load .fill{height:100%;width:0;background:var(--hot);box-shadow:0 0 14px var(--hot)}
 @keyframes sweep{to{background-position:-300% 0}}
 @keyframes slide{from{opacity:0;transform:translateX(30px)}}
+
+/* ---------- neon glass theme ---------- */
+:root{--neon:#3fd0ff;--line:rgba(120,210,255,.22)}
+#menu{background:radial-gradient(ellipse at 50% 55%,transparent 45%,rgba(2,4,9,.75))}
+#menu button{border-radius:12px;box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 rgba(255,255,255,.12),0 6px 16px rgba(0,0,0,.35)}
+#menu button:active{box-shadow:inset 0 0 0 1px var(--neon),0 0 20px var(--neon)}
+#menu #nav{width:200px;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:8px}
+#menu #nav button{flex-direction:column;justify-content:center;gap:2px;height:54px;padding:4px;font-size:11px}
+#menu #nav button.on{color:var(--neon);box-shadow:inset 0 0 0 1px var(--neon),0 0 14px rgba(63,208,255,.45)}
+#menu h1{margin-right:8px;text-shadow:0 0 14px var(--neon)}
+#profile{margin-right:auto;padding:6px 12px;font-size:12px}
+#level,#menu .coins{border:1px solid var(--line);border-radius:20px}
+#gear{padding:6px 9px}
+#menu #side,#page{border-radius:16px;box-shadow:0 0 30px rgba(63,208,255,.12)}
+#menu[data-s=achieve] #page,#menu[data-s=shop] #page{display:block}
+#menu[data-s=achieve] .opts,#menu[data-s=shop] .opts{display:none}
+#menu[data-s=settings] .opts{left:232px}
+#menu #playBtn{border-radius:16px;letter-spacing:3px;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 42px rgba(255,77,46,.85)}}

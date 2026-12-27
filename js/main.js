@@ -289,7 +289,7 @@ function refreshMenu() {
       paints.append(b);
     });
     data.car = browse; save();
-    $('playBtn').textContent = 'RACE'; $('playBtn').style.opacity = 1;
+    $('playBtn').textContent = 'PLAY'; $('playBtn').style.opacity = 1;
   } else {
     $('playBtn').textContent = `BUY 🪙${c.price}`; $('playBtn').style.opacity = data.coins >= c.price ? 1 : 0.5;
   }
@@ -315,7 +315,7 @@ $('pauseBtn').onclick = pause;
 $('camBtn').onclick = () => { data.cam = ((data.cam || 0) + 1) % 3; save(); };
 $('garageBtn').onclick = () => { browse = data.car; newRun(); refreshMenu(); show('menu'); };
 
-window.game = { data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
+window.game = { scene, pick: i => { browse = i; refreshMenu(); }, data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
 import('./ui.js');
 
 // ---------- loop ----------
@@ -357,7 +357,7 @@ function frame(now) {
   if (state === 'menu') {
     if (!window.game.dragging) window.game.orbit += real * 0.18;
     const a = window.game.orbit;
-    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, stats: 0.18, settings: -0.18 }[$('menu').dataset.s] || 0;
+    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, achieve: 0.18, shop: 0.18, stats: 0.18, settings: -0.18 }[$('menu').dataset.s] || 0;
     camera.userData.shift = (camera.userData.shift || 0) + (shift - (camera.userData.shift || 0)) * Math.min(1, real * 4);
     camera.setViewOffset(innerWidth, innerHeight, camera.userData.shift * innerWidth, 0, innerWidth, innerHeight);
     camPos.set(Math.sin(a) * 6.8, 2, Math.cos(a) * 6.8);
