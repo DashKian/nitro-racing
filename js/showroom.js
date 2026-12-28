@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 export function showroom(scene) {
   const g = new THREE.Group();
+  g.scale.set(0.57, 1, 0.57);   // keep the roadside rail outside the room
   const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; g.add(m); return m; };
   const basic = color => new THREE.MeshBasicMaterial({ color, fog: false });
   add(new THREE.CircleGeometry(14, 64), new THREE.MeshStandardMaterial({ color: 0x07090f, metalness: 0.85, roughness: 0.22, fog: false }), 0.015).rotation.x = -Math.PI / 2;

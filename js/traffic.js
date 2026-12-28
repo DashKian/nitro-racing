@@ -40,15 +40,21 @@ export class Traffic {
           const gap = (o.s - v.s) * v.dir;
           if (gap > 0 && gap < 18) target = Math.min(target, gap < 9 ? o.speed * 0.7 : o.speed);
         }
+        // never drive into the player from behind
+        const back = (player.s - v.s) * v.dir;
+        const room = (v.car.length + (player.length || 5)) / 2 + 1.5;
+        const behind = v.dir > 0 && back > room - 2 && Math.abs(v.x - player.x) < 2.6;
+        if (behind && back < room + 20) target = Math.min(target, back < room + 8 ? player.v * 0.9 : player.v);
         v.speed += (target - v.speed) * Math.min(1, dt * 3);
         v.s += v.speed * v.dir * dt;
+        if (behind) v.s = Math.min(v.s, player.s - room);
         v.timer -= dt;
         if (v.timer < 0) {
           v.timer = 5 + Math.random() * 9;
           const next = v.lane ^ 1;                       // stays on its own half of the road
           const clear = !this.list.some(o => o !== v && o.lane === next && Math.abs(o.s - v.s) < 20);
           const d = v.s - player.s;
-          if (clear && d > 45) v.lane = next;
+          if (clear && (d > 45 || d < -45)) v.lane = next;
         }
         const dx = LANES[v.lane] - v.x;
         v.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 1.3);

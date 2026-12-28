@@ -25,7 +25,7 @@ function car(name, file, size, exhaust, [speed, accel, handling, braking, nitro]
 export const CARS = [
   car('BMW M5 CS', 'bmw_m5_cs', [4.98, 1.90, 1.47], Q, [305, 8.6, .70, 15, 3.5], 0, { wheels: /(?!)/, frontWheels: null, heavy: true, rotationY: Math.PI, paint: /Paint_Material$/, tail: /RED_GLASS/, credit: '"2022 BMW M5 CS" by Ddiaz Design (CC BY-NC-SA 4.0)' }),
   car('Mercedes-Benz CLS 500', 'mercedes_cls500', [4.94, 1.88, 1.42], T, [250, 6.2, .60, 13, 3], 0),
-  car('Mercedes-AMG CLS 63', 'mercedes_cls63', [4.99, 1.88, 1.41], Q, [300, 7.6, .66, 14, 3.2], 0, { heavy: true, wheels: /Wheel_(F|R)(L|R)/, frontWheels: /Wheel_F/, rotationY: Math.PI, paint: /FFFFFFFF__prim/, tail: /lights128__spec_R/, credit: '"Mercedes Benz Cls 63" by romanian_guy_0069 (CC BY 4.0)' }),
+  car('Mercedes-AMG CLS 63', 'mercedes_cls63', [4.99, 1.88, 1.41], Q, [300, 7.6, .66, 14, 3.2], 0, { heavy: true, wheels: /(?!)/, frontWheels: null, rotationY: Math.PI, paint: /FFFFFFFF__prim/, tail: /lights128__spec_R/, credit: '"Mercedes Benz Cls 63" by romanian_guy_0069 (CC BY 4.0)' }),
   car('Porsche 911 Turbo S', 'porsche_911_turbo_s', [4.54, 1.90, 1.30], T, [330, 10.2, .88, 18, 3.5], 18000),
   car('Mercedes-AMG G 63', 'mercedes_g63', [4.87, 1.98, 1.97], [-1.0, 1.0], [220, 7.0, .48, 12, 3], 0, { exhaustY: 0.45, rotationY: Math.PI, wheels: /^Circle/, frontWheels: null, paint: /^Material\.001$/, tail: /^Material\.01[23]$/,
     credit: 'Model: "Mercedes Benz G-class W263" by Lexyc16 (CC BY 4.0)' }),

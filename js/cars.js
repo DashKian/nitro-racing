@@ -5,6 +5,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CARS, PAINTS } from './config.js';
 import { blobTexture } from './textures.js';
 
@@ -17,6 +18,17 @@ const load = (url, cfg) => {
   if (!cache.has(url)) cache.set(url, loader.loadAsync(url).then(g => merge(g.scene, cfg)).catch(() => null));
   return cache.get(url);
 };
+
+// mergeGeometries can't read interleaved buffers, so unpack them first.
+function flat(g) {
+  for (const [key, a] of Object.entries(g.attributes)) {
+    if (!a.isInterleavedBufferAttribute) continue;
+    const n = a.itemSize, arr = new a.data.array.constructor(a.count * n);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) arr[i * n + k] = a.data.array[i * a.data.stride + a.offset + k];
+    g.setAttribute(key, new THREE.BufferAttribute(arr, n, a.normalized));
+  }
+  return g;
+}
 
 // Join static meshes that share a material: far fewer draw calls on detailed models.
 function merge(root, cfg) {
@@ -32,7 +44,7 @@ function merge(root, cfg) {
   });
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const geo = mergeGeometries(list.map(o => o.geometry.clone().applyMatrix4(o.matrixWorld)));
+    const geo = mergeGeometries(list.map(o => flat(o.geometry.clone()).applyMatrix4(o.matrixWorld)));
     if (!geo) continue;
     root.attach(new THREE.Mesh(geo, list[0].material));
     for (const o of list) o.removeFromParent();
@@ -127,7 +139,7 @@ function placeholder([L, W, H], paint, detailed, name) {
 }
 
 function prepareModel(src, cfg, paint) {
-  const root = new THREE.Group(), model = src.clone(true);
+  const root = new THREE.Group(), model = cloneSkinned(src);   // plain clone() leaves skinned meshes on the old skeleton
   model.rotation.y = cfg.rotationY;
   root.add(model);
   let box = new THREE.Box3().setFromObject(root);

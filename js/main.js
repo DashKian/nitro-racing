@@ -120,7 +120,7 @@ let state = 'menu', S, crash, popupTimer = 0, time = 0;
 function newRun() {
   data.oneWay = data.mode !== 'two';
   traffic.count = data.mode === 'free' ? 0 : data.mode === 'endless' ? 16 : 22;
-  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, combo: 0, comboT: 0, st: stats(data.car) };
+  S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, combo: 0, comboT: 0, st: stats(data.car), length: player.length };
   crash = null;
   for (const k in held) { held[k] = false; $(k).classList.remove('on'); }
   world.setOneWay(data.oneWay);
