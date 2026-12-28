@@ -1,4 +1,4 @@
-// Dark neon showroom shown behind the menu. Lights stay in the scene (intensity 0) to avoid shader recompiles.
+// Dark neon showroom shown behind the menu. No extra lights: they cost GPU time during the race.
 import * as THREE from 'three';
 export function showroom(scene) {
   const g = new THREE.Group();
@@ -9,9 +9,6 @@ export function showroom(scene) {
   add(new THREE.CircleGeometry(14, 64), basic(0x05070d), 16).rotation.x = Math.PI / 2;
   for (const [r, y, c] of [[3.6, .03, new THREE.Color(.1, 1.6, 2.4)], [5.2, .03, new THREE.Color(2.4, .35, .2)], [13.8, 3.2, new THREE.Color(.1, .8, 1.4)]])
     add(new THREE.TorusGeometry(r, .025, 6, 128), basic(c), y).rotation.x = Math.PI / 2;
-  const lights = [[0x3fd0ff, -5], [0xff4d2e, 5], [0xffffff, 0]].map(([c, x]) => {
-    const l = new THREE.PointLight(c, 0, 20); l.position.set(x, 4, x ? -2 : 3); scene.add(l); return l;
-  });
   scene.add(g);
-  return on => { g.visible = on; lights.forEach(l => l.intensity = on ? 40 : 0); };
+  return on => { g.visible = on; };
 }

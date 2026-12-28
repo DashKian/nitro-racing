@@ -143,6 +143,7 @@ function prepareModel(src, cfg, paint) {
     if (o.isMesh) {
       o.castShadow = true; o.receiveShadow = true;
       const convert = m => {
+        if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = 0.4; }   // transmission re-renders the whole scene
         if (cfg.paint.test(m.name)) {
           if (paint) { paint.map = m.map; paint.normalMap = m.normalMap; paint.needsUpdate = true; return paint; }
           const p = paintMat(m.color); p.map = m.map; p.normalMap = m.normalMap; return p;

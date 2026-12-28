@@ -16,6 +16,7 @@ const data = { coins: 0, owned: [STARTER], car: STARTER, colors: {}, up: {}, bes
 try { Object.assign(data, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch { /* storage blocked */ }
 if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])]; data.car = 4; }
 if (!data.m2) { data.m2 = true; data.owned = [...new Set([...data.owned, 0, 2, 5])]; data.car = 0; }
+if (!data.perf) { data.perf = true; data.quality = 'Low'; }
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
 // ---------- renderer / scene ----------
@@ -119,7 +120,7 @@ function newRun() {
   traffic.count = data.mode === 'free' ? 0 : data.mode === 'endless' ? 16 : 22;
   S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, combo: 0, comboT: 0, st: stats(data.car) };
   crash = null;
-  for (const k in held) held[k] = false;
+  for (const k in held) { held[k] = false; $(k).classList.remove('on'); }
   world.setOneWay(data.oneWay);
   traffic.reset(0, data.oneWay);
   player.group.rotation.set(0, 0, 0);

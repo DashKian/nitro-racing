@@ -50,7 +50,7 @@ export const PAINTS = ['#9aa0a8', '#101114', '#eef0f2', '#b3121b', '#0b3d91', '#
 export const LANE = 3.6;
 export const LANES = [-5.4, -1.8, 1.8, 5.4];
 export const QUALITY = {
-  Low:    { dpr: 1,    shadow: 0,    reflect: false, bloom: false, blur: false, msaa: 0, trees: 0.45 },
-  Medium: { dpr: 1.25, shadow: 1024, reflect: true,  bloom: true,  blur: true,  msaa: 0, trees: 0.75 },
+  Low:    { dpr: 1,    shadow: 0,    reflect: false, bloom: false, blur: false, msaa: 0, trees: 0.3 },
+  Medium: { dpr: 1.25, shadow: 1024, reflect: false, bloom: true,  blur: false, msaa: 0, trees: 0.6 },
   High:   { dpr: 1.75, shadow: 2048, reflect: true,  bloom: true,  blur: true,  msaa: 4, trees: 1 },
 };
