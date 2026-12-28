@@ -47,3 +47,16 @@ body,button{font-family:Saira,system-ui,sans-serif}
 #menu[data-s=settings] .opts{left:232px}
 #menu #playBtn{border-radius:16px;letter-spacing:3px;animation:pulse 2s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 42px rgba(255,77,46,.85)}}
+
+/* ---------- race effects ---------- */
+body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .3s}
+body::before{background:repeating-conic-gradient(from 0deg at 50% 52%,transparent 0 5deg,rgba(255,255,255,.22) 5.3deg,transparent 5.7deg 11deg);-webkit-mask:radial-gradient(ellipse,transparent 45%,#000 80%);mask:radial-gradient(ellipse,transparent 45%,#000 80%);animation:lines .18s steps(3) infinite}
+body::after{box-shadow:inset 0 0 90px 20px rgba(63,208,255,.6)}
+body.fast::before{opacity:.6}body.boost::before{opacity:1}body.boost::after{opacity:1}
+body.crashed::after{opacity:1;box-shadow:inset 0 0 130px 30px rgba(255,40,20,.75)}
+@keyframes lines{to{transform:rotate(11deg) scale(1.15)}}
+#pads button{border-radius:50%;transition:transform .08s,box-shadow .15s}
+#pads button.on{transform:scale(.9);box-shadow:0 0 22px #ffb347}
+#over:not(.hidden)>*{animation:rise .45s backwards}
+#over>:nth-child(2){animation-delay:.1s}#over>:nth-child(n+3){animation-delay:.2s}
+@keyframes rise{from{opacity:0;transform:translateY(30px) scale(.9)}}

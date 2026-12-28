@@ -141,10 +141,10 @@ function start() {
   sound.start();
   if (data.tilt) window.DeviceOrientationEvent?.requestPermission?.().catch(() => {});
   $('pads').classList.toggle('tilt', data.tilt);
-  newRun(); show('play');
+  newRun(); S.intro = 1; show('play');
 }
 
-function popup(text) { $('popup').textContent = text; popupTimer = 1.1; }
+function popup(text) { const p = $('popup'); p.textContent = text; popupTimer = 1.1; p.getAnimations().forEach(a => a.cancel()); p.animate([{ transform: 'scale(1.8)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }
 
 function drive(dt) {
   const st = S.st;
@@ -367,6 +367,8 @@ function frame(now) {
   } else if (state === 'crash' || state === 'over') {
     camPos.lerp(look.set(S.x - crash.side * 6, 2.4, 6), Math.min(1, real * 1.6));
     camera.position.copy(camPos);
+    const j = state === 'crash' ? Math.max(0, 1 - crash.t * 1.5) * 0.35 : 0;
+    camera.position.x += (Math.random() - .5) * j; camera.position.y += (Math.random() - .5) * j;
     look.set(S.x, 0.8, -1);
   } else {
     const k = Math.min(1, real * 7);
@@ -378,6 +380,11 @@ function frame(now) {
     if (view === 1) { camPos.x = S.x; camPos.y = h * 0.9 + 0.15; camPos.z = -0.4; }       // driver view
     else if (view === 2) { camPos.y = 5.2; camPos.z = 10; }                               // high view
     camera.position.set(camPos.x + (Math.random() - .5) * sh, camPos.y + (Math.random() - .5) * sh, camPos.z);
+    if (S.intro > 0) {   // cinematic swoop into the chase camera
+      S.intro = Math.max(0, S.intro - real / 1.6);
+      const e = S.intro * S.intro, p = camera.position;
+      p.set(p.x + 6 * e, p.y - 1.4 * e, p.z - 8 * e);
+    }
     look.set(camPos.x + roadX(S.s + 30, S.s) * 0.35, view === 1 ? camPos.y - 0.35 : 0.9, -12);
     const fov = 62 + clamp(kmh / 300, 0, 1.2) * 18 + (input.nitro ? 7 : 0);
     camera.fov += (fov - camera.fov) * Math.min(1, real * 4);
@@ -387,6 +394,10 @@ function frame(now) {
   camera.lookAt(look);
   camera.updateProjectionMatrix();
 
+  const cl = document.body.classList;
+  cl.toggle('fast', state === 'play' && kmh > 180);
+  cl.toggle('boost', state === 'play' && !!input.nitro);
+  cl.toggle('crashed', state === 'crash');
   sound.update(kmh, input.gas, input.nitro, state === 'play' || state === 'crash');
   if (state === 'play') {
     $('score').textContent = Math.floor(S.score);
