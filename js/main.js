@@ -17,6 +17,8 @@ try { Object.assign(data, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch
 if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])]; data.car = 4; }
 if (!data.m2) { data.m2 = true; data.owned = [...new Set([...data.owned, 0, 2, 5])]; data.car = 0; }
 if (!data.perf) { data.perf = true; data.quality = 'Low'; }
+if (!data.v3) { data.v3 = true; const ids = CARS.flatMap((c, i) => /gt86|peugeot|mclaren_p1/.test(c.file) ? [i] : []); data.owned = [...new Set([...data.owned, ...ids])]; data.car = ids[0]; }
+if (CARS[data.car]?.hidden !== false) data.car = 0;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
 // ---------- renderer / scene ----------
@@ -301,7 +303,7 @@ function refreshMenu() {
   $('qualBtn').textContent = 'GFX ' + data.quality;
   $('muteBtn').textContent = data.muted ? '🔇' : '🔊';
 }
-const cycle = d => { browse = (browse + d + CARS.length) % CARS.length; refreshMenu(); };
+const cycle = d => { do browse = (browse + d + CARS.length) % CARS.length; while (CARS[browse].hidden); refreshMenu(); };
 $('prevCar').onclick = () => cycle(-1);
 $('nextCar').onclick = () => cycle(1);
 $('modeBtn').onclick = () => { const k = Object.keys(MODES); data.mode = k[(k.indexOf(data.mode) + 1) % k.length]; save(); newRun(); refreshMenu(); };

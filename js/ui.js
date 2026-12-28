@@ -41,13 +41,13 @@ function render() {
   nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   room(!menu.classList.contains('hidden'));
   if (s === 'achieve') for (const [t, k, goal] of AWARDS) item(`${d.stats[k] >= goal ? '🏆' : '🔒'} ${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`);
-  if (s === 'shop') CARS.forEach((c, i) => { if (!d.owned.includes(i)) item(`${c.name}<br><small>🪙 ${c.price}</small>`, 'View', true, () => { go('garage'); G.pick(i); }); });
+  if (s === 'shop') CARS.forEach((c, i) => { if (!c.hidden && !d.owned.includes(i)) item(`${c.name}<br><small>🪙 ${c.price}</small>`, 'View', true, () => { go('garage'); G.pick(i); }); });
   if (s === 'missions') MISSIONS.forEach(([t, k, goal, coins], i) => {
     const done = d.claimed.includes(i);
     item(`${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`, done ? 'Claimed' : `Claim ${coins}`, !done && d.stats[k] >= goal, () => { d.claimed.push(i); reward(coins); });
   });
   if (s === 'daily') { const got = d.daily === today(); item('Daily reward', got ? 'Come back tomorrow' : 'Claim 750', !got, () => { d.daily = today(); reward(750); }); }
-  if (s === 'stats') for (const [t, v] of [['Races', d.stats.runs], ['Distance', d.stats.km.toFixed(1) + ' km'], ['Near misses', d.stats.near], ['Best score', d.best], ['Cars owned', `${d.owned.length}/${CARS.length}`]]) item(`${t}: <b>${v}</b>`);
+  if (s === 'stats') for (const [t, v] of [['Races', d.stats.runs], ['Distance', d.stats.km.toFixed(1) + ' km'], ['Near misses', d.stats.near], ['Best score', d.best], ['Cars owned', `${d.owned.filter(i => !CARS[i].hidden).length}/${CARS.filter(c => !c.hidden).length}`]]) item(`${t}: <b>${v}</b>`);
 }
 function go(s) { if (s !== 'garage') G.home(); menu.dataset.s = s; render(); }
 

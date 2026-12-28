@@ -24,7 +24,7 @@ function merge(root, cfg) {
   root.updateMatrixWorld(true);
   const groups = new Map();
   root.traverse(o => {
-    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.matrixWorld.determinant() < 0) return;
     for (let p = o; p; p = p.parent) if (cfg.wheels.test(p.name)) return;
     const key = o.material.uuid + Object.keys(o.geometry.attributes).sort() + !!o.geometry.index;
     if (!groups.has(key)) groups.set(key, []);
