@@ -74,3 +74,17 @@ body.crashed::after{opacity:1;box-shadow:inset 0 0 130px 30px rgba(255,40,20,.75
 .up em{display:flex;gap:3px}.up em i{width:12px;height:8px;border-radius:2px;background:rgba(255,255,255,.18)}
 .up em i.f{background:var(--neon);box-shadow:0 0 6px var(--neon)}
 .up b{text-align:right;font-size:12px;color:#ffcf6b}
+
+/* ---------- driving controls ---------- */
+#pads button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;touch-action:none;user-select:none;color:#fff;border:2px solid rgba(255,255,255,.35);background:radial-gradient(circle at 50% 30%,rgba(70,90,120,.55),rgba(8,12,22,.6))}
+#pads svg{width:42%;height:42%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#pads small{font-size:10px;letter-spacing:1px;pointer-events:none}
+#pads #bLeft,#pads #bRight{width:88px;height:88px}
+#pads #bLeft svg,#pads #bRight svg{width:58%;height:58%;stroke-width:3}
+#pads #bLeft{left:calc(env(safe-area-inset-left) + 16px);right:auto}
+#pads #bRight{left:calc(env(safe-area-inset-left) + 116px);right:auto}
+#pads #bGas{width:80px;height:112px;border-radius:24px;border-color:#4dff9a;right:calc(env(safe-area-inset-right) + 14px);left:auto}
+#pads #bBrake{width:80px;height:80px;border-radius:22px;border-color:#ff5a4d;right:calc(env(safe-area-inset-right) + 106px);left:auto}
+#pads #bNitro{width:68px;height:68px;border-color:#3fd0ff;color:#7fe3ff;right:calc(env(safe-area-inset-right) + 20px);left:auto;bottom:calc(env(safe-area-inset-bottom) + 138px)!important}
+#pads button.on{background:radial-gradient(circle,rgba(255,179,71,.7),rgba(60,30,5,.6))}
+#speedo{right:202px}

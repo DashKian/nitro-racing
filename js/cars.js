@@ -182,6 +182,8 @@ function prepareModel(src, cfg, paint) {
   return { obj: root, wheels, front };
 }
 
+let TRAFFIC_LIST;
+const tints = {};
 export class Car {
   constructor(id, { player = false, color = 0 } = {}) {
     const cfg = CARS[id], a = assets();
@@ -207,13 +209,27 @@ export class Car {
         this.flames.push(f); this.group.add(f);
       }
     }
-    if (player || !cfg.heavy) load(cfg.file, cfg).then(src => {
+    if (!player) {   // traffic: a light copy of a real model, in a random colour
+      const TRAFFIC = TRAFFIC_LIST ||= CARS.filter(x => /(gt86|peugeot_206|cls63|bmw_m5_cs|g63)\.glb$/.test(x.file));
+      const real = TRAFFIC[id % TRAFFIC.length];
+      const c = Math.floor(id / TRAFFIC.length) % PAINTS.length;
+      const tint = tints[`${id % TRAFFIC.length}-${c}`] ||= paintMat(PAINTS[c]);
+      this.length = real.size[0]; this.width = real.size[1];
+      blob.scale.set(this.width / cfg.size[1], this.length / cfg.size[0], 1);
+      const light = { ...real, file: real.file.replace('models/', 'models/traffic/'), wheels: /(?!)/, frontWheels: null };
+      load(light.file, light).then(src => {
+        if (!src) return;
+        const m = prepareModel(src, light, tint);
+        m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
+        this.lod0.clear(); this.lod0.add(m.obj); this.wheels = []; this.front = [];
+      });
+    } else load(cfg.file, cfg).then(src => {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
       this.lod0.clear(); this.lod0.add(m.obj);
       this.wheels = m.wheels; this.front = m.front;
     });
-    if (cfg.lodFile) load(cfg.lodFile).then(src => {
+    if (player && cfg.lodFile) load(cfg.lodFile).then(src => {
       if (!src) return;
       const m = prepareModel(src, { ...cfg, scale: null }, this.paint);
       this.lod1.clear(); this.lod1.add(m.obj);
@@ -221,7 +237,7 @@ export class Car {
   }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
-    const far = dist > (this.cfg.lodFile ? 70 : 160);
+    const far = dist > (this.paint ? 130 : 90);
     this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 90;
   }
   animate(dt, speed, steer = 0) {
