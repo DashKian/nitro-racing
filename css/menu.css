@@ -86,5 +86,6 @@ body.crashed::after{opacity:1;box-shadow:inset 0 0 130px 30px rgba(255,40,20,.75
 #pads #bGas{width:80px;height:112px;border-radius:24px;border-color:#4dff9a;right:calc(env(safe-area-inset-right) + 14px);left:auto}
 #pads #bBrake{width:80px;height:80px;border-radius:22px;border-color:#ff5a4d;right:calc(env(safe-area-inset-right) + 106px);left:auto}
 #pads #bNitro{width:68px;height:68px;border-color:#3fd0ff;color:#7fe3ff;right:calc(env(safe-area-inset-right) + 20px);left:auto;bottom:calc(env(safe-area-inset-bottom) + 138px)!important}
+#pads #bCruise{width:68px;height:68px;border-color:#ffd24a;color:#ffe08a;right:calc(env(safe-area-inset-right) + 112px);left:auto;bottom:calc(env(safe-area-inset-bottom) + 104px)}
 #pads button.on{background:radial-gradient(circle,rgba(255,179,71,.7),rgba(60,30,5,.6))}
 #speedo{right:202px}

@@ -105,6 +105,20 @@ for (const id of ['bLeft', 'bRight', 'bGas', 'bBrake', 'bNitro']) {
   b.addEventListener('pointerdown', set(true));
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(ev, set(false));
 }
+// cruise control: tap to hold the current speed, tap again or brake to cancel
+function setCruise(v) {
+  S.cruise = v;
+  $('bCruise').classList.toggle('on', v > 0);
+  $('bCruise').querySelector('small').textContent = v > 0 ? Math.round(v * 3.6) : 'CRUISE';
+}
+function toggleCruise() {
+  if (state !== 'play') return;
+  if (S.cruise) { setCruise(0); popup('CRUISE OFF'); }
+  else if (S.v * 3.6 >= 30) { setCruise(S.v); popup(`CRUISE ${Math.round(S.v * 3.6)}`); }
+  else popup('CRUISE: MIN 30 km/h');
+}
+$('bCruise').addEventListener('pointerdown', e => { e.preventDefault(); toggleCruise(); });
+addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) toggleCruise(); });
 addEventListener('contextmenu', e => e.preventDefault());
 let tilt = 0;
 addEventListener('deviceorientation', e => {
@@ -123,6 +137,7 @@ function newRun() {
   S = { s: 0, x: data.oneWay ? 1.8 : 5.4, v: 22, steer: 0, nitro: stats(data.car).nitro, score: 0, near: 0, bonusCoins: 0, shake: 0, clock: 60, fuse: 6, armed: false, km: 1, combo: 0, comboT: 0, st: stats(data.car), length: player.length };
   crash = null;
   for (const k in held) { held[k] = false; $(k).classList.remove('on'); }
+  setCruise(0);
   world.setOneWay(data.oneWay);
   traffic.reset(0, data.oneWay);
   player.group.rotation.set(0, 0, 0);
@@ -162,7 +177,9 @@ function drive(dt) {
   let a = -0.8 - S.v * 0.012;
   if (gas || nitro) a = st.accel * Math.max(0, 1 - (S.v / top) ** 2) + (nitro ? 6 * Math.max(0, 1 - S.v / top) : 0);
   if (S.v > top) a = -4;
-  if (brake) a = -st.braking;
+  if (brake) { a = -st.braking; if (S.cruise) setCruise(0); }
+  const holding = S.cruise > 0 && !gas && !nitro && dt > 0;
+  if (holding) a = S.v < S.cruise ? Math.min(st.accel * 0.8, (S.cruise - S.v) / dt) : Math.max(a, (S.cruise - S.v) / dt);
   S.v = Math.max(0, S.v + a * dt);
   S.nitro = clamp(S.nitro + (nitro ? -dt : dt * 0.08), 0, st.nitro);
 
@@ -177,7 +194,7 @@ function drive(dt) {
   S.s += S.v * dt;
   const kmh = S.v * 3.6;
   S.score += S.v * dt * (0.5 + Math.max(0, kmh - 60) / 120) * (data.oneWay ? 1 : 1.3);
-  return { gas, nitro, brake };
+  return { gas: gas || holding, nitro, brake };
 }
 
 function end(title) { crash = { side: 1, speed: 0 }; player.nitro(false); finish(title); }
