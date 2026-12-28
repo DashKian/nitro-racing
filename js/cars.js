@@ -183,7 +183,13 @@ function prepareModel(src, cfg, paint) {
 }
 
 let TRAFFIC_LIST;
+const trafficList = () => TRAFFIC_LIST ||= CARS.filter(x => /(gt86|peugeot_206|cls63|bmw_m5_cs|g63)\.glb$/.test(x.file));
+const trafficCfg = (real, suffix) => ({ ...real, file: real.file.replace('models/', 'models/traffic/').replace('.glb', `${suffix}.glb`), wheels: /(?!)/, frontWheels: null });
 const tints = {};
+// load all traffic models up front, so no box-shaped stand-ins show up on the road
+export const preloadTraffic = () => Promise.all(trafficList().flatMap(real => ['', '_far'].map(suffix => {
+  const c = trafficCfg(real, suffix); return load(c.file, c);
+})));
 export class Car {
   constructor(id, { player = false, color = 0 } = {}) {
     const cfg = CARS[id], a = assets();
@@ -209,20 +215,22 @@ export class Car {
         this.flames.push(f); this.group.add(f);
       }
     }
-    if (!player) {   // traffic: a light copy of a real model, in a random colour
-      const TRAFFIC = TRAFFIC_LIST ||= CARS.filter(x => /(gt86|peugeot_206|cls63|bmw_m5_cs|g63)\.glb$/.test(x.file));
-      const real = TRAFFIC[id % TRAFFIC.length];
-      const c = Math.floor(id / TRAFFIC.length) % PAINTS.length;
-      const tint = tints[`${id % TRAFFIC.length}-${c}`] ||= paintMat(PAINTS[c]);
+    if (!player) {   // traffic: light copies of a real model (near and far), in a random colour
+      const real = trafficList()[id % trafficList().length];
+      const c = Math.floor(Math.random() * PAINTS.length);
       this.length = real.size[0]; this.width = real.size[1];
       blob.scale.set(this.width / cfg.size[1], this.length / cfg.size[0], 1);
-      const light = { ...real, file: real.file.replace('models/', 'models/traffic/'), wheels: /(?!)/, frontWheels: null };
-      load(light.file, light).then(src => {
-        if (!src) return;
-        const m = prepareModel(src, light, tint);
-        m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
-        this.lod0.clear(); this.lod0.add(m.obj); this.wheels = []; this.front = [];
-      });
+      for (const [lod, suffix] of [[this.lod0, ''], [this.lod1, '_far']]) {
+        const light = trafficCfg(real, suffix);
+        load(light.file, light).then(src => {
+          if (!src) return;
+          const tint = tints[`${light.file}-${c}`] ||= paintMat(PAINTS[c]);
+          const m = prepareModel(src, light, tint);
+          m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
+          lod.clear(); lod.add(m.obj);
+          if (lod === this.lod0) { this.wheels = []; this.front = []; }
+        });
+      }
     } else load(cfg.file, cfg).then(src => {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
@@ -237,7 +245,7 @@ export class Car {
   }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
-    const far = dist > (this.paint ? 130 : 90);
+    const far = dist > (this.paint ? 130 : 70);
     this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 90;
   }
   animate(dt, speed, steer = 0) {

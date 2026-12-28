@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CARS, STARTER, PAINTS, QUALITY } from './config.js';
 import { World, roadX, roadYaw, curvature } from './world.js';
 import { installHeightFog, buildSky } from './sky.js';
-import { Car } from './cars.js';
+import { Car, preloadTraffic } from './cars.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
@@ -341,6 +341,7 @@ window.game = { scene, pick: i => { browse = i; refreshMenu(); }, data, save, or
 import('./ui.js');
 
 // ---------- loop ----------
+preloadTraffic();
 setCar(data.car);
 newRun();
 refreshMenu();
