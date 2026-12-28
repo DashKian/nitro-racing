@@ -11,7 +11,7 @@ const nav = document.createElement('div'); nav.id = 'nav';
 const page = document.createElement('div'); page.id = 'page';
 menu.append(bar, nav, page);
 for (const [s, label, p] of [
-  ['home', 'Home', 'M3 11l9-8 9 8M5 10v10h14V10'], ['garage', 'Garage', 'M3 16v-4l2-6h14l2 6v4zM6 16v3M18 16v3'],
+  ['home', 'Home', 'M3 11l9-8 9 8M5 10v10h14V10'], ['garage', 'Upgrade', 'M3 16v-4l2-6h14l2 6v4zM6 16v3M18 16v3'],
   ['missions', 'Missions', 'M5 21V4h13l-3 4 3 4H5'], ['daily', 'Daily', 'M4 9h16v12H4zM4 9V6h16v3M12 6v15'],
   ['achieve', 'Awards', 'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8'], ['shop', 'Shop', 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2'],
   ['stats', 'Stats', 'M5 21V11M12 21V4M19 21v-7'], ['settings', 'Settings', 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4']]) {

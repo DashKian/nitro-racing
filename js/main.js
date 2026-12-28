@@ -276,7 +276,9 @@ function refreshMenu() {
   if (owned) {
     for (const s of ['speed', 'turbo', 'gearbox', 'handling', 'tires', 'braking', 'nitro']) {
       const l = level(browse, s), b = document.createElement('button');
-      b.textContent = `${s === 'speed' ? 'ENGINE' : s.toUpperCase()} ${l}/5 ${l < 5 ? '· 🪙' + COST(l) : '· MAX'}`;
+      const name = { speed: 'Engine', turbo: 'Turbo', gearbox: 'Gearbox', handling: 'Steering', tires: 'Tires', braking: 'Brakes', nitro: 'Nitro' }[s];
+      b.className = 'up';
+      b.innerHTML = `<span>${name}<small>Level ${l}/5</small></span><em>${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</em><b>${l < 5 ? '🪙 ' + COST(l) : 'MAX'}</b>`;
       b.disabled = l >= 5 || data.coins < COST(l);
       b.style.opacity = b.disabled ? 0.5 : 1;
       b.onclick = () => { data.coins -= COST(l); (data.up[browse] ||= {})[s] = l + 1; save(); refreshMenu(); };

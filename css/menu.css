@@ -63,3 +63,14 @@ body.crashed::after{opacity:1;box-shadow:inset 0 0 130px 30px rgba(255,40,20,.75
 
 /* blur over the 3D canvas is expensive on phones */
 #menu *{backdrop-filter:none!important}
+
+/* ---------- garage / upgrades ---------- */
+#menu[data-s=garage] #side{flex-direction:column;gap:8px;align-items:stretch}
+#side>*{flex-shrink:0}
+#side #carName{min-width:0}
+#menu #upgrades{display:flex;flex-direction:column;gap:6px;max-width:none}
+#menu #upgrades .up{display:grid;grid-template-columns:1fr auto 66px;gap:8px;align-items:center;text-align:left;padding:8px 10px}
+.up small{display:block;font-size:10px;opacity:.7}
+.up em{display:flex;gap:3px}.up em i{width:12px;height:8px;border-radius:2px;background:rgba(255,255,255,.18)}
+.up em i.f{background:var(--neon);box-shadow:0 0 6px var(--neon)}
+.up b{text-align:right;font-size:12px;color:#ffcf6b}
