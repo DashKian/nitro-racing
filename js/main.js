@@ -6,6 +6,7 @@ import { Car, preloadTraffic } from './cars.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
+import { Weather } from './weather.js';
 
 const $ = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -29,7 +30,8 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4000);
-const { sun } = buildSky(scene, renderer);
+const { sun, sky } = buildSky(scene, renderer);
+const weather = new Weather(scene, renderer, sun, sky);
 const world = new World(scene);
 const traffic = new Traffic(scene);
 const effects = new Effects(renderer, scene, camera, world.roadMat);
@@ -360,6 +362,18 @@ window.game = { scene, pick: i => { browse = i; refreshMenu(); }, data, save, or
 import('./ui.js');
 
 // ---------- loop ----------
+const loadEl = $('load');
+function loaded() {
+  if (!loadEl.isConnected || loadEl.style.opacity === '0') return;
+  loadEl.querySelector('.fill').style.width = '100%'; loadEl.querySelector('small').textContent = '100%';
+  loadEl.style.opacity = 0; setTimeout(() => loadEl.remove(), 700);
+}
+THREE.DefaultLoadingManager.onProgress = (url, done, total) => {
+  const p = Math.round(done / total * 100);
+  loadEl.querySelector('.fill').style.width = p + '%'; loadEl.querySelector('small').textContent = p + '%';
+};
+THREE.DefaultLoadingManager.onLoad = loaded;
+setTimeout(loaded, 20000);   // never stay stuck on a slow or broken download
 preloadTraffic();
 setCar(data.car);
 newRun();
@@ -384,7 +398,7 @@ function autoResolution(now) {
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.05, (now - last) / 1000); last = now;
-  if (state === 'pause') return;
+  if (state === 'pause') { sound.update(0, false, false, false); return; }
   const dt = state === 'crash' ? real * 0.28 : real;   // slow motion
   time += dt;
   let input = { gas: false, nitro: false };
@@ -406,7 +420,12 @@ function frame(now) {
   }
   world.update(S.s, time);
   signalWait -= real; flashT = state === 'play' ? flashT - real : 0;
-  beam.visible = flashT > 0 && Math.floor(flashT * 8) % 2 === 1;
+  const racing = state !== 'menu';
+  const change = weather.update(real, racing ? S.s : 0, state === 'play' ? S.v : 0);
+  if (change && state === 'play') popup(change);
+  const flashing = flashT > 0 && Math.floor(flashT * 8) % 2 === 1;
+  beam.visible = racing && (flashing || weather.lamps > 0.05);
+  beam.material.opacity = flashing ? 1 : weather.lamps * 0.55;
   beam.position.set(S.x, 0.05, -player.length / 2 - 9);
   autoResolution(now);
   updateSparks(dt);

@@ -69,10 +69,3 @@ $('garageBtn').addEventListener('click', () => go('garage'));
 new MutationObserver(render).observe(menu, { attributes: true, attributeFilter: ['class'] });
 go('home'); G.refresh();
 
-// Loading screen
-const load = $('load'), fill = load.querySelector('.fill'), pct = load.querySelector('small');
-let p = 0;
-const t = setInterval(() => {
-  p = Math.min(100, p + 4); fill.style.width = p + '%'; pct.textContent = p + '%';
-  if (p === 100) { clearInterval(t); load.style.opacity = 0; setTimeout(() => load.remove(), 700); }
-}, 70);

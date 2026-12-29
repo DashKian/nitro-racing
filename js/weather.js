@@ -1,0 +1,56 @@
+// Sunset → night → rain → fog → snow, changing every STEP metres with a smooth fade.
+import * as THREE from 'three';
+const STEP = 1500, N = 700;
+const look = (name, fog, density, sky, sun, hemi, exposure, rain = 0, snow = 0, lamps = 0) =>
+  ({ name, fog: new THREE.Color(fog), sky: new THREE.Color(...sky), density, sun, hemi, exposure, rain, snow, lamps });
+export const LOOKS = [
+  look('SUNSET', 0x9a7480, 0.00125, [1, 1, 1], 3.2, 0.8, 1),
+  look('NIGHT', 0x0b1024, 0.0016, [0.07, 0.1, 0.22], 0.25, 0.35, 0.75, 0, 0, 1),
+  look('RAIN', 0x3d4654, 0.0042, [0.3, 0.38, 0.48], 0.8, 0.8, 0.85, 1, 0, 0.6),
+  look('FOG', 0x9aa0a8, 0.011, [0.7, 0.8, 0.95], 1.0, 1.1, 0.9, 0, 0, 0.4),
+  look('SNOW', 0xaab4c4, 0.0048, [0.65, 0.8, 1.05], 1.3, 1.4, 0.95, 0, 1),
+];
+
+export class Weather {
+  constructor(scene, renderer, sun, sky) {
+    Object.assign(this, { scene, renderer, sun, sky, i: 0, lamps: 0 });
+    this.hemi = scene.children.find(o => o.isHemisphereLight);
+    const drops = Array.from({ length: N }, () => [(Math.random() - .5) * 36, Math.random() * 14, 6 - Math.random() * 45]);
+    this.drops = drops;
+    const make = (Type, verts, opts) => {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * verts * 3), 3));
+      const o = new Type(g, opts); o.frustumCulled = false; o.visible = false; scene.add(o); return o;
+    };
+    this.rain = make(THREE.LineSegments, 2, new THREE.LineBasicMaterial({ color: 0xd8e8ff, transparent: true, opacity: 0.8 }));
+    this.snow = make(THREE.Points, 1, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9 }));
+  }
+
+  // distance in metres since the start of the run; returns the new name when it changes
+  update(dt, distance, speed) {
+    const i = Math.floor(distance / STEP) % LOOKS.length, L = LOOKS[i], changed = i !== this.i;
+    this.i = i;
+    const k = distance ? Math.min(1, dt * 0.8) : 1, mix = (a, b) => a + (b - a) * k;
+    const f = this.scene.fog, tint = this.sky.material.uniforms.tint.value;
+    f.color.lerp(L.fog, k); f.density = mix(f.density, L.density); tint.lerp(L.sky, k);
+    this.sun.intensity = mix(this.sun.intensity, L.sun); this.hemi.intensity = mix(this.hemi.intensity, L.hemi);
+    this.renderer.toneMappingExposure = mix(this.renderer.toneMappingExposure, L.exposure);
+    this.lamps = mix(this.lamps, L.lamps);
+    this.fall(this.rain, L.rain, dt, 22, speed, true);
+    this.fall(this.snow, L.snow, dt, 2.5, speed, false);
+    return changed ? L.name : null;
+  }
+
+  fall(obj, on, dt, down, speed, streak) {
+    obj.visible = on > 0;
+    if (!on) return;
+    const p = obj.geometry.attributes.position;
+    this.drops.forEach((d, n) => {
+      d[1] -= down * dt; d[2] += speed * dt * 0.6;
+      if (d[1] < 0) d[1] += 14;
+      if (d[2] > 6) d[2] -= 45;
+      if (streak) { p.setXYZ(n * 2, d[0], d[1], d[2]); p.setXYZ(n * 2 + 1, d[0], d[1] + 0.9, d[2] - speed * 0.008); }
+      else p.setXYZ(n, d[0] + Math.sin(d[1] * 2 + n) * 0.25, d[1], d[2]);
+    });
+    p.needsUpdate = true;
+  }
+}
