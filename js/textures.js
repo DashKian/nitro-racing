@@ -63,7 +63,7 @@ export function roadTextures() {
     const grain = noise(u * 256, v * 512, 256, 512) * 34 + fbm(u * 8, v * 16, 3, 8, 16) * 28;
     const track = [-6.3, -4.5, -2.7, -0.9, 0.9, 2.7, 4.5, 6.3].some(t => Math.abs(m - t) < 0.28) ? -7 : 0;
     let c = 34 + grain + track - crack[i] * 40;
-    c *= 1 - 0.35 * wetAt(u, v);
+    c *= 1 - 0.1 * wetAt(u, v);
     let rgb = [c, c, c * 1.04];
     const wear = 0.65 + 0.35 * noise(u * 128, v * 256, 128, 256);
     const paint = col => rgb = rgb.map((k, n) => k + (col[n] - k) * wear);

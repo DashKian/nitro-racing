@@ -18,6 +18,7 @@ try { Object.assign(data, JSON.parse(localStorage.getItem(SAVE)) || {}); } catch
 if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])]; data.car = 4; }
 if (!data.m2) { data.m2 = true; data.owned = [...new Set([...data.owned, 0, 2, 5])]; data.car = 0; }
 if (!data.perf) { data.perf = true; data.quality = 'Low'; }
+if (!data.gfx2) { data.gfx2 = true; data.quality = 'High'; }
 if (!data.v3) { data.v3 = true; const ids = CARS.flatMap((c, i) => /gt86|peugeot|mclaren_p1/.test(c.file) ? [i] : []); data.owned = [...new Set([...data.owned, ...ids])]; data.car = ids[0]; }
 if (CARS[data.car]?.hidden !== false) data.car = 0;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
@@ -397,9 +398,10 @@ function autoResolution(now) {
   fpsT += d; fpsN++;
   if (fpsT < 2) return;
   const fps = fpsN / fpsT, s = effects.scale;
-  effects.setScale(clamp(fps < 48 ? s - 0.1 : fps > 57 ? s + 0.05 : s, 0.65, 1), innerWidth, innerHeight);
+  effects.setScale(clamp(fps < 48 ? s - 0.1 : fps > 57 ? s + 0.05 : s, 0.6, 1), innerWidth, innerHeight);
   fpsT = fpsN = 0;
 }
+const dayWater = new THREE.Color(0x2f6f8f);
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.05, (now - last) / 1000); last = now;
@@ -433,6 +435,10 @@ function frame(now) {
   beam.scale.y = honking ? 1.5 : 1;
   beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
   autoResolution(now);
+  effects.uniforms.dry.value = 1 - weather.wet;
+  const day = sky.material.uniforms.day.value;
+  world.waterMat.envMapIntensity = 1 - 0.85 * day;
+  world.waterMat.color.setHex(0x24404a).lerp(dayWater, day);
   updateSparks(dt);
 
   if (state === 'menu') {

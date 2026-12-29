@@ -61,7 +61,7 @@ export class World {
     const road = TX.roadTextures();
     this.roadMaps = road;
     this.roadMat = new THREE.MeshStandardMaterial({
-      map: road.two, normalMap: road.normal, roughnessMap: road.rough, roughness: 1, metalness: 0
+      map: road.two, normalMap: road.normal, roughnessMap: road.rough, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.45, 0.45)
     });
     const rock = TX.rockTextures([150, 122, 104]), ground = TX.rockTextures([105, 92, 60], 10),
       moss = TX.rockTextures([72, 82, 48], 8), wall = TX.stoneWallTexture();

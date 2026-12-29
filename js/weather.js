@@ -1,14 +1,15 @@
 // Sunset → night → rain → fog → snow, changing every STEP metres with a smooth fade.
 import * as THREE from 'three';
 const STEP = 1500, N = 700;
-const look = (name, fog, density, sky, sun, hemi, exposure, rain = 0, snow = 0, lamps = 0) =>
-  ({ name, fog: new THREE.Color(fog), sky: new THREE.Color(...sky), density, sun, hemi, exposure, rain, snow, lamps });
+const look = (name, fog, density, sky, sun, hemi, exposure, rain = 0, snow = 0, lamps = 0, day = 0, light = 0xffb066) =>
+  ({ name, fog: new THREE.Color(fog), sky: new THREE.Color(...sky), density, sun, hemi, exposure, rain, snow, lamps, day, light: new THREE.Color(light) });
 export const LOOKS = [
+  look('CLEAR DAY', 0xa9c1dc, 0.0009, [1, 1, 1], 3.0, 1.1, 0.95, 0, 0, 0, 1, 0xfff1dc),
   look('SUNSET', 0x9a7480, 0.00125, [1, 1, 1], 3.2, 0.8, 1),
   look('NIGHT', 0x0b1024, 0.0016, [0.07, 0.1, 0.22], 0.25, 0.35, 0.75, 0, 0, 1),
-  look('RAIN', 0x3d4654, 0.0042, [0.3, 0.38, 0.48], 0.8, 0.8, 0.85, 1, 0, 0.6),
-  look('FOG', 0x9aa0a8, 0.011, [0.7, 0.8, 0.95], 1.0, 1.1, 0.9, 0, 0, 0.4),
-  look('SNOW', 0xaab4c4, 0.0048, [0.65, 0.8, 1.05], 1.3, 1.4, 0.95, 0, 1),
+  look('RAIN', 0x3d4654, 0.0042, [0.3, 0.38, 0.48], 0.8, 0.8, 0.85, 1, 0, 0.6, 0.6, 0xc8d4e8),
+  look('FOG', 0x9aa0a8, 0.011, [0.7, 0.8, 0.95], 1.0, 1.1, 0.9, 0, 0, 0.4, 0.8, 0xdfe6f0),
+  look('SNOW', 0xaab4c4, 0.0048, [0.65, 0.8, 1.05], 1.3, 1.4, 0.95, 0, 1, 0, 0.8, 0xe4ecff),
 ];
 
 export class Weather {
@@ -35,6 +36,9 @@ export class Weather {
     this.sun.intensity = mix(this.sun.intensity, L.sun); this.hemi.intensity = mix(this.hemi.intensity, L.hemi);
     this.renderer.toneMappingExposure = mix(this.renderer.toneMappingExposure, L.exposure);
     this.lamps = mix(this.lamps, L.lamps);
+    const day = this.sky.material.uniforms.day;
+    day.value = mix(day.value, L.day); this.sun.color.lerp(L.light, k);
+    this.wet = mix(this.wet ?? 0, L.rain);
     this.fall(this.rain, L.rain, dt, 22, speed, true);
     this.fall(this.snow, L.snow, dt, 2.5, speed, false);
     return changed ? L.name : null;

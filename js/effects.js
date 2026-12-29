@@ -18,6 +18,12 @@ const BlurShader = {
     vec4 c = vec4(0.0);
     for (int i = 0; i < 8; i++) c += texture2D(tDiffuse, vUv - step * float(i));
     c /= 8.0;
+    vec2 px = fwidth(vUv);
+    vec3 soft = 0.25 * (texture2D(tDiffuse, vUv + vec2(px.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., px.y)).rgb);
+    c.rgb += clamp(texture2D(tDiffuse, vUv).rgb - soft, -0.08, 0.08) * 0.6 * (1.0 - min(1.0, amount * 20.0));
+    float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    c.rgb = max(mix(vec3(l), c.rgb, 1.12), 0.0);
+    c.rgb = 0.18 * pow(c.rgb / 0.18, vec3(1.08));
     c.rgb *= 1.0 - 0.28 * smoothstep(0.35, 0.85, length(vUv - 0.5));   // vignette
     gl_FragColor = c;
   }`
@@ -26,7 +32,7 @@ const BlurShader = {
 export class Effects {
   constructor(renderer, scene, camera, roadMat) {
     Object.assign(this, { renderer, scene, camera });
-    this.uniforms = { tReflect: { value: null }, reflectMatrix: { value: new THREE.Matrix4() }, reflectOn: { value: 1 } };
+    this.uniforms = { tReflect: { value: null }, reflectMatrix: { value: new THREE.Matrix4() }, reflectOn: { value: 1 }, dry: { value: 1 } };
     this.mirror = new THREE.PerspectiveCamera();
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
     this.uniforms.tReflect.value = this.target.texture;
@@ -40,13 +46,13 @@ export class Effects {
       sh.vertexShader = 'uniform mat4 reflectMatrix; varying vec4 vReflect;\n' + sh.vertexShader.replace(
         '#include <project_vertex>',
         '#include <project_vertex>\n vReflect = reflectMatrix * modelMatrix * vec4(transformed, 1.0);');
-      sh.fragmentShader = 'uniform sampler2D tReflect; uniform float reflectOn; varying vec4 vReflect;\n' +
-        sh.fragmentShader.replace('#include <opaque_fragment>', `
+      sh.fragmentShader = 'uniform sampler2D tReflect; uniform float reflectOn; uniform float dry; varying vec4 vReflect;\n' +
+        sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.86, dry);').replace('#include <opaque_fragment>', `
         float wet = 1.0 - smoothstep(0.1, 0.55, roughnessFactor);
         vec2 ruv = vReflect.xy / vReflect.w + (normal.xy - normalize(vNormal).xy) * 0.025;
         vec3 refl = texture2D(tReflect, ruv).rgb;
         float fres = 0.08 + 0.92 * pow(1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))), 4.0);
-        outgoingLight = mix(outgoingLight, refl, reflectOn * clamp(fres * (0.12 + wet) , 0.0, 0.85));
+        outgoingLight = mix(outgoingLight, refl, reflectOn * clamp(fres * (0.12 + wet) , 0.0, 0.85) * (1.0 - 0.85 * dry));
         #include <opaque_fragment>`);
     };
   }

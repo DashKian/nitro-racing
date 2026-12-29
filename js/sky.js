@@ -30,9 +30,9 @@ export function installHeightFog() {
 function skyMesh() {
   return new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: SUN }, tint: { value: new THREE.Color(1, 1, 1) } },
+    uniforms: { sun: { value: SUN }, day: { value: 0 }, tint: { value: new THREE.Color(1, 1, 1) } },
     vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 sun; uniform vec3 tint; varying vec3 d;
+    fragmentShader: `uniform vec3 sun; uniform vec3 tint; uniform float day; varying vec3 d;
     float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
       return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
@@ -45,6 +45,9 @@ function skyMesh() {
       c += vec3(1.4,0.65,0.22) * pow(s, 12.0) * 0.55 + vec3(14.0,8.0,3.5) * smoothstep(0.9994,0.9997,s);
       float cl = smoothstep(0.5,0.8,fbm(v.xz/(y+0.12)*1.6)) * smoothstep(0.02,0.14,y);
       c = mix(c, mix(vec3(0.34,0.2,0.28), vec3(1.5,0.68,0.3), pow(s,3.0)+0.15), cl*0.8);
+      vec3 blue = mix(vec3(0.55,0.72,0.92), vec3(0.07,0.23,0.62), smoothstep(0.0,0.55,y));
+      blue = mix(blue, vec3(1.05,1.08,1.12), cl * 0.85) + vec3(12.0,11.0,9.5) * smoothstep(0.9994,0.9997,s) + vec3(0.5,0.45,0.35) * pow(s, 40.0);
+      c = mix(c, blue, day);
       gl_FragColor = vec4(c * tint, 1.0);
     }`
   }));
