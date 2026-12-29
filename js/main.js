@@ -6,6 +6,7 @@ import { Car, preloadTraffic } from './cars.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
+import { Scenery } from './scenery.js';
 import { Weather } from './weather.js';
 
 const $ = id => document.getElementById(id);
@@ -35,6 +36,7 @@ const { sun, sky } = buildSky(scene, renderer);
 const weather = new Weather(scene, renderer, sun, sky);
 const world = new World(scene);
 const traffic = new Traffic(scene);
+const scenery = new Scenery(scene);
 const effects = new Effects(renderer, scene, camera, world.roadMat);
 const sound = new Sound();
 sound.setMuted(data.muted);
@@ -435,6 +437,7 @@ function frame(now) {
   beam.scale.y = honking ? 1.5 : 1;
   beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
   autoResolution(now);
+  if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps)) weather.rain.visible = weather.snow.visible = false;
   effects.uniforms.dry.value = 1 - weather.wet;
   const day = sky.material.uniforms.day.value;
   world.waterMat.envMapIntensity = 1 - 0.85 * day;

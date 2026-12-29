@@ -1,3 +1,4 @@
+import { pineGeometry } from './scenery.js';
 // Endless road and scenery. The player stays at z = 0; everything is placed by distance `s`.
 import * as THREE from 'three';
 import * as TX from './textures.js';
@@ -66,7 +67,7 @@ export class World {
     const rock = TX.rockTextures([150, 122, 104]), ground = TX.rockTextures([105, 92, 60], 10),
       moss = TX.rockTextures([72, 82, 48], 8), wall = TX.stoneWallTexture();
     const std = (t, extra = {}) => new THREE.MeshStandardMaterial(
-      { map: t.map, normalMap: t.normal, roughness: 0.95, ...extra });
+      { map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 1, ...extra });
     const rockMat = std(rock, { vertexColors: true }), groundMat = std(ground, { vertexColors: true });
 
     this.strips = [];
@@ -124,21 +125,8 @@ export class World {
   }
 
   buildProps() {
-    const tex = TX.pineTexture();
-    const pine = new THREE.BufferGeometry();
-    const pos = [], uv = [], nor = [], idx = [];
-    for (let k = 0; k < 3; k++) {
-      const a = k * Math.PI / 3, c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5, b = k * 4;
-      pos.push(-c, 0, -s, c, 0, s, -c, 1.9, -s, c, 1.9, s);
-      uv.push(0, 0, 1, 0, 0, 1, 1, 1);
-      for (let i = 0; i < 4; i++) nor.push(0, 1, 0);
-      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-    }
-    pine.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    pine.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    pine.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    pine.setIndex(idx);
-    const pineMat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+    const pine = pineGeometry();
+    const pineMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.trees = this.inst(pine, pineMat, 900);
     this.treeDensity = 1;
 

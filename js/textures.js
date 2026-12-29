@@ -42,6 +42,8 @@ function normalFrom(height, w, h, strength) {
   });
 }
 
+const roughFrom = (height, S) => canvasTex(S, S, (x, y) => { const r = 255 * (1 - 0.4 * height[y * S + x]); return [r, r, r]; });
+
 export const ROAD_W = 16.4, ROAD_TILE = 24;
 
 // wetness in 0..1, tiling along v
@@ -91,7 +93,7 @@ export function rockTextures(base, scale = 6) {
     const k = 0.45 + height[y * S + x] * 0.55 + (noise(x / 2, y / 2, 128, 128) - .5) * .25;
     return base.map(c => c * k);
   }, true);
-  return { map, normal: normalFrom(height, S, S, 5) };
+  return { map, normal: normalFrom(height, S, S, 5), rough: roughFrom(height, S) };
 }
 
 export function stoneWallTexture() {
@@ -105,7 +107,7 @@ export function stoneWallTexture() {
     const h = height[y * S + x], k = 45 + h * 100 + noise(x / 3, y / 3) * 20;
     return [k * 1.05, k, k * 0.92];
   }, true);
-  return { map, normal: normalFrom(height, S, S, 4) };
+  return { map, normal: normalFrom(height, S, S, 4), rough: roughFrom(height, S) };
 }
 
 export function pineTexture() {
