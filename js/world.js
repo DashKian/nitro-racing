@@ -127,8 +127,10 @@ export class World {
   buildProps() {
     const pine = pineGeometry();
     const pineMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    this.trees = this.inst(pine, pineMat, 900);
+    this.trees = this.inst(pine, pineMat, 900, false);
     this.treeDensity = 1;
+    const tint = new THREE.Color();
+    for (let i = 0; i < 900; i++) this.trees.setColorAt(i, tint.setHSL(0.22 + TX.hash(i) * 0.13, 0.25, 0.55 + TX.hash(i + 900) * 0.4).multiplyScalar(1.25));
 
     const metal = new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.85, roughness: 0.38 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 0.9 });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CARS, STARTER, PAINTS, QUALITY } from './config.js';
 import { World, roadX, roadYaw, curvature } from './world.js';
 import { installHeightFog, buildSky } from './sky.js';
-import { Car, preloadTraffic, setLamps } from './cars.js';
+import { Car, preloadTraffic, LightRig } from './cars.js';
 import { Crash } from './crash.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
@@ -39,6 +39,7 @@ const { sun, sky } = buildSky(scene, renderer);
 const weather = new Weather(scene, renderer, sun, sky);
 const world = new World(scene);
 const traffic = new Traffic(scene);
+const lights = new LightRig(scene);
 const scenery = new Scenery(scene);
 const effects = new Effects(renderer, scene, camera, world.roadMat);
 const sound = new Sound();
@@ -138,10 +139,15 @@ $('bCruise').addEventListener('pointerdown', e => { e.preventDefault(); toggleCr
 addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) toggleCruise(); });
 // horn and high beam: one button, on while held (H or F)
 const beam = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
-  g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 18), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff2cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const x = c.getContext('2d');
+  for (let y = 0; y < 256; y++) {
+    const far = 1 - y / 256, half = 22 + far * 42, a = Math.sin(Math.min(1, (1 - far) * 4) * Math.PI / 2) * (1 - far * far);
+    const g = x.createLinearGradient(64 - half, 0, 64 + half, 0);
+    g.addColorStop(0, '#000'); g.addColorStop(0.5, `rgb(${a * 200 | 0},${a * 200 | 0},${a * 200 | 0})`); g.addColorStop(1, '#000');
+    x.fillStyle = g; x.fillRect(64 - half, y, half * 2, 1);
+  }
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(9, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff2cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
   b.rotation.x = -Math.PI / 2; b.visible = false; scene.add(b); return b;
 })();
 let honking = false, signalWait = 0;
@@ -451,7 +457,7 @@ function frame(now) {
   if (state === 'play') rules(dt);
   if (state === 'play') { const hit = collisions(); if (hit) startCrash(hit); }
   // hide traffic near the showroom car
-  for (const v of traffic.list) v.car.group.visible = state !== 'menu' || v.s > 60;
+  for (const v of traffic.list) if (state === 'menu' && v.s <= 60) v.car.group.visible = false;
 
   const g = player.group, kmh = state === 'crash' ? crash.speed * 3.6 : S.v * 3.6;
   if (state === 'play' || state === 'menu') {
@@ -468,11 +474,10 @@ function frame(now) {
   if (change && state === 'play') popup(change);
   if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x); signalWait = 1; }   // keep asking while held
   beam.visible = racing && (honking || weather.lamps > 0.05);
-  beam.material.opacity = honking ? 1 : weather.lamps * 0.55;
-  beam.scale.y = honking ? 1.5 : 1;
-  beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
-  if (state === 'menu') sun.intensity = Math.min(sun.intensity, 1.4);   // no white glare in the showroom
-  setLamps(weather.lamps);
+  beam.material.opacity = honking ? 0.7 : weather.lamps * 0.4;
+  beam.scale.y = honking ? 1.35 : 1;
+  beam.position.set(S.x, 0.05, -player.length / 2 - 12 * beam.scale.y);
+  if (state === 'menu') sun.intensity = 0;   // no white glare in the showroom
   autoResolution(now);
   if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps, state === 'menu')) weather.rain.visible = weather.snow.visible = false;
   effects.uniforms.dry.value = 1 - weather.wet;
@@ -484,7 +489,7 @@ function frame(now) {
   if (state === 'menu') {
     if (!window.game.dragging) window.game.orbit += real * 0.18;
     const a = window.game.orbit;
-    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, achieve: 0.18, shop: 0.18, stats: 0.18, settings: -0.18 }[$('menu').dataset.s] || 0;
+    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, achieve: 0.18, shop: 0.18, stats: 0.18, settings: -0.24 }[$('menu').dataset.s] || 0;
     camera.userData.shift = (camera.userData.shift || 0) + (shift - (camera.userData.shift || 0)) * Math.min(1, real * 4);
     camera.setViewOffset(innerWidth, innerHeight, camera.userData.shift * innerWidth, 0, innerWidth, innerHeight);
     camPos.set(Math.sin(a) * 6.8, 2, Math.cos(a) * 6.8);
@@ -537,6 +542,7 @@ function frame(now) {
   }
   if (popupTimer > 0 && (popupTimer -= real) <= 0) $('popup').textContent = '';
 
-  effects.render(world.hideInReflection, state === 'play' ? kmh : 0, input.nitro);
+  lights.update([player, ...traffic.list.map(v => v.car)], racing ? weather.lamps : 0);
+  effects.render(world.hideInReflection, state === 'play' ? kmh : 0, input.nitro, weather.wet);
 }
 requestAnimationFrame(frame);

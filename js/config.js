@@ -58,5 +58,5 @@ export const LANES = [-5.4, -1.8, 1.8, 5.4];
 export const QUALITY = {
   Low:    { dpr: 1,    shadow: 0,    reflect: false, bloom: false, blur: false, msaa: 0, trees: 0.3 },
   Medium: { dpr: 1.25, shadow: 1024, reflect: false, bloom: true,  blur: true,  msaa: 0, trees: 0.6 },
-  High:   { dpr: 2,    shadow: 2048, reflect: true,  bloom: true,  blur: true,  msaa: 2, trees: 1 },
+  High:   { dpr: 1.6,  shadow: 1536, reflect: true,  bloom: true,  blur: true,  msaa: 2, trees: 1 },
 };

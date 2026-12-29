@@ -45,7 +45,7 @@ export function pineGeometry() {
 
 function windows(lit) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
-  const x = c.getContext('2d'); x.fillStyle = lit ? '#000' : '#8d9399'; x.fillRect(0, 0, 128, 256);
+  const x = c.getContext('2d'); x.fillStyle = lit ? '#000' : '#565e68'; x.fillRect(0, 0, 128, 256);
   for (let j = 0; j < 20; j++) for (let i = 0; i < 8; i++) {
     const on = hash(i + j * 9) > 0.62;
     x.fillStyle = lit ? (on ? '#ffd9a0' : '#000') : ['#33485c', '#405a70', '#2a3b4c'][Math.floor(hash(i * 7 + j) * 3)];
@@ -62,7 +62,7 @@ export class Scenery {
     const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; scene.add(m); return m; };
     const box = new THREE.BoxGeometry(1, 1, 1), tex = windows(false), litTex = windows(true);
     this.towerMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: litTex, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, metalness: 0.4 });
-    this.towers = inst(box, this.towerMat, 120);
+    this.towers = inst(box, this.towerMat, 240);
     const wall = stoneWallTexture();
     const concrete = new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.9, map: wall.map, normalMap: wall.normal, emissive: 0x17130f });
     this.shell = inst(box, concrete, 150); this.shell.castShadow = this.shell.receiveShadow = true;
@@ -114,12 +114,13 @@ export class Scenery {
   update(ps, night, menu) {
     this.verge(ps, night, menu);
     let t = 0, w = 0, l = 0;
-    for (let id = Math.floor(ps / 14) - 2; id < Math.floor(ps / 14) + 40 && t < 120; id++) {
+    for (let id = Math.floor(ps / 14) - 2; id < Math.floor(ps / 14) + 40 && t < 230; id++) {
       const s = id * 14;
       if (!within(s, CITY)) continue;
       for (let k = 0; k < 3; k++) {
-        const h = 14 + hash(id * 3 + k) * (30 + k * 18);
-        this.put(this.towers, t++, roadX(s, ps) - 74 - k * 22 - hash(id + k) * 8, h / 2 - 2, ps - s, 9, h, 9);
+        const h = 10 + hash(id * 3 + k) ** 2 * (38 + k * 22), w = 6 + hash(id * 5 + k) * 6;
+        this.put(this.towers, t++, roadX(s, ps) - 74 - k * 22 - hash(id + k) * 8, h / 2 - 2, ps - s, w, h, w);
+        if (hash(id + k * 7) > 0.5) this.put(this.towers, t++, roadX(s, ps) - 74 - k * 22 - hash(id + k) * 8, h - 1, ps - s, w * 0.55, 4, w * 0.55);
       }
     }
     for (let id = Math.floor(ps / SEG) - 4; id < Math.floor(ps / SEG) + 50; id++) {
@@ -137,7 +138,7 @@ export class Scenery {
       for (const dx of [-7.5, 9]) this.put(this.lamps, l++, x + dx, 6.85, z, 0.35, 0.1, 2.4, ry);
     }
     for (const [m, n] of [[this.towers, t], [this.shell, w], [this.lamps, l]]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
-    this.towerMat.emissiveIntensity = night * 0.7;
+    this.towerMat.emissiveIntensity = night * 0.45;
     return within(ps, TUNNEL);
   }
 }

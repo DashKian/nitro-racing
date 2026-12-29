@@ -10,36 +10,57 @@ import { CARS, PAINTS } from './config.js';
 import { blobTexture, dotTexture } from './textures.js';
 
 // ---------- headlights and tail lights for every car ----------
-let L;
-function lightKit() {
-  if (L) return L;
-  const map = dotTexture();
-  const mat = (r, g, b, o = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(r, g, b), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
-  return L = {
-    plane: new THREE.PlaneGeometry(1, 1), head: mat(3, 2.8, 2.3), tail: mat(1.1, 0.03, 0.02), brake: mat(2.6, 0.08, 0.03),
-    headGlow: mat(1, 0.9, 0.7, 0), tailGlow: mat(1, 0.02, 0.01, 0), pool: mat(1, 0.9, 0.65, 0),
-  };
-}
-export function setLamps(night) {
-  const k = lightKit();
-  k.headGlow.opacity = night * 0.8; k.tailGlow.opacity = night * 0.7; k.pool.opacity = night * 0.3;
-  k.head.opacity = 0.35 + night * 0.65; k.tail.opacity = 0.5 + night * 0.5;
-  k.headGlow.visible = k.tailGlow.visible = k.pool.visible = night > 0.03;
-}
-function addLights(car, traffic) {
-  const k = lightKit(), tails = [];
-  const put = (m, sx, sy, x, y, z, back) => {
-    const o = new THREE.Mesh(k.plane, m); o.scale.set(sx, sy, 1); o.position.set(x, y, z);
-    if (!back) o.rotation.y = Math.PI;
-    car.group.add(o); return o;
-  };
-  const x = car.width / 2 - 0.33, z = car.length / 2;
-  for (const s of [-1, 1]) {
-    put(k.head, .42, .2, s * x, .66, -z - .02); put(k.headGlow, 1.1, .8, s * x, .66, -z - .05);
-    tails.push(put(k.tail, .36, .11, s * x, .8, z + .02, true)); put(k.tailGlow, .9, .6, s * x, .8, z + .05, true);
+// Each car only stores where its lights are; LightRig draws all of them with one call per kind.
+const KINDS = ['head', 'tail', 'brake', 'headGlow', 'tailGlow', 'pool'], MAX = 80;
+export class LightRig {
+  constructor(scene) {
+    const map = dotTexture(), plane = new THREE.PlaneGeometry(1, 1);
+    const mat = (r, g, b) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(r, g, b), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.mats = { head: mat(1.5, 1.4, 1.15), tail: mat(0.9, 0.03, 0.02), brake: mat(2, 0.06, 0.03), headGlow: mat(0.5, 0.45, 0.34), tailGlow: mat(0.45, 0.01, 0.005), pool: mat(0.2, 0.18, 0.13) };
+    this.mesh = {};
+    for (const k of KINDS) {
+      const m = this.mesh[k] = new THREE.InstancedMesh(plane, this.mats[k], MAX);
+      m.frustumCulled = false; m.count = 0; scene.add(m);
+    }
+    this.o = new THREE.Object3D(); this.m = new THREE.Matrix4();
   }
-  if (traffic) { const p = put(k.pool, car.width * 1.9, 10, 0, .04, -z - 5); p.rotation.set(-Math.PI / 2, 0, 0); }
-  car.tails = tails;
+  update(cars, night) {
+    const n = Object.fromEntries(KINDS.map(k => [k, 0])), o = this.o;
+    this.mats.head.opacity = 0.25 + night * 0.75; this.mats.tail.opacity = 0.45 + night * 0.55;
+    this.mats.headGlow.opacity = this.mats.tailGlow.opacity = this.mats.pool.opacity = night;
+    for (const car of cars) {
+      const g = car.group;
+      if (!car.spots || !g.parent || !g.visible) continue;
+      g.updateMatrixWorld();
+      const put = (kind, x, y, z, sx, sy, rx, ry) => {
+        if (n[kind] >= MAX) return;
+        o.position.set(x, y, z); o.scale.set(sx, sy, 1); o.rotation.set(rx, ry, 0); o.updateMatrix();
+        this.mesh[kind].setMatrixAt(n[kind]++, this.m.multiplyMatrices(g.matrixWorld, o.matrix));
+      };
+      const { front, rear } = car.spots;
+      for (const s of front) { put('head', s.x, s.y, s.z - 0.012, .34, .15, 0, Math.PI); if (night > 0.05) put('headGlow', s.x, s.y, s.z - 0.04, .75, .5, 0, Math.PI); }
+      for (const s of rear) { put(car.braking ? 'brake' : 'tail', s.x, s.y, s.z + 0.012, .34, .12, 0, 0); if (night > 0.05) put('tailGlow', s.x, s.y, s.z + 0.04, .6, .38, 0, 0); }
+      if (!car.paint && night > 0.05) put('pool', 0, .05, -car.length / 2 - 5, car.width * 1.7, 9, -Math.PI / 2, 0);
+    }
+    for (const k of KINDS) { this.mesh[k].count = n[k]; this.mesh[k].instanceMatrix.needsUpdate = true; }
+  }
+}
+// find the body surface at the front and rear, so no light floats in the air
+const spotCache = new Map(), ray = new THREE.Raycaster();
+function lightSpots(model, key, length, width, height) {
+  if (spotCache.has(key)) return spotCache.get(key);
+  model.updateMatrixWorld(true);
+  const find = dir => [-1, 1].map(side => {
+    const x = side * (width / 2 - 0.36);
+    for (const y of [height * 0.48, height * 0.42, height * 0.55, height * 0.34]) {
+      ray.set(new THREE.Vector3(x, y, dir * (length / 2 + 1)), new THREE.Vector3(0, 0, -dir));
+      const hit = ray.intersectObject(model, true)[0];
+      if (hit && hit.distance < 1.9) return { x, y, z: hit.point.z };
+    }
+    return { x, y: height * 0.48, z: dir * (length / 2 - 0.1) };
+  });
+  const spots = { front: find(-1), rear: find(1) };
+  spotCache.set(key, spots); return spots;
 }
 
 // ---------- spinning wheels for models that are one solid mesh ----------
@@ -185,7 +206,7 @@ function assets() {
   return shared;
 }
 function paintMat(color) {
-  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
+  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.5 });
 }
 
 // Procedural stand-in bodies: side profiles by body type, until a .glb is supplied.
@@ -347,19 +368,19 @@ export class Car {
           const tint = tints[`${light.file}-${c}`] ||= paintMat(PAINTS[c]);
           const m = prepareModel(src, { ...light, spin: !suffix }, tint);
           m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
+          if (lod === this.lod0) this.spots = lightSpots(m.obj, light.file, real.size[0], real.size[1], real.size[2]);
           lod.clear(); lod.add(m.obj);
           if (lod === this.lod0) { this.wheels = m.wheels; this.front = []; }
           m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
         });
       }
-      addLights(this, true);
     } else load(cfg.file, cfg).then(src => {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
+      this.spots = lightSpots(m.obj, cfg.file, ...cfg.size);
       this.lod0.clear(); this.lod0.add(m.obj);
       this.wheels = m.wheels; this.front = m.front;
     });
-    if (player) addLights(this, false);
     if (player && cfg.lodFile) load(cfg.lodFile).then(src => {
       if (!src) return;
       const m = prepareModel(src, { ...cfg, scale: null }, this.paint);
@@ -381,10 +402,11 @@ export class Car {
     this.phase = ((this.phase || 0) + dt) % 0.7;
     this.lamps.forEach((g, i) => g.visible = side === (i ? 1 : -1) && this.phase < 0.4);
   }
-  brake(on) { if (this.tails && on !== this.braking) { this.braking = on; this.tails.forEach(t => t.material = on ? L.brake : L.tail); } }
+  brake(on) { this.braking = on; }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
-    const far = dist > (this.paint ? 130 : 70);
+    const far = dist > (this.paint ? 130 : 42);
+    this.group.visible = dist < 340;   // beyond this a car is only a few pixels
     this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 90;
   }
   animate(dt, speed, steer = 0) {

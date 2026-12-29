@@ -93,3 +93,31 @@ body.crashed::after{opacity:1;box-shadow:inset 0 0 130px 30px rgba(255,40,20,.75
 /* settings as a two-column grid so it fits short phone screens */
 #menu[data-s=settings] .opts{display:grid;grid-template-columns:repeat(2,170px);gap:8px;width:auto;top:66px}
 #menu[data-s=settings] .opts button{height:42px}
+
+/* ---------- clean layout ---------- */
+#menu{background:linear-gradient(90deg,rgba(3,5,10,.82),transparent 34%,transparent 70%,rgba(3,5,10,.55))}
+#menu h1{font-size:21px;text-shadow:none;letter-spacing:2px}
+#menu #bar2{gap:8px}
+#menu button{box-shadow:none;background:rgba(14,19,30,.72);border:1px solid rgba(255,255,255,.09);border-radius:10px}
+#menu button:active{box-shadow:none;border-color:var(--neon)}
+#menu #nav{display:flex;flex-direction:column;justify-content:flex-start;width:128px;top:56px;bottom:8px;gap:3px}
+#menu #nav button{flex-direction:row;justify-content:flex-start;gap:9px;height:auto;flex:1;max-height:40px;padding:0 10px;font-size:12px;background:transparent;border-color:transparent}
+#menu #nav button svg{width:16px;height:16px}
+#menu #nav button.on{color:#fff;background:rgba(255,255,255,.09);border-color:transparent;box-shadow:inset 3px 0 0 var(--hot)}
+#menu #playBtn{animation:none;background:linear-gradient(100deg,#ff7a2e,#e8231a);box-shadow:0 6px 20px rgba(232,35,26,.35);border:0;height:52px;width:190px}
+#menu[data-s=home] .opts{left:auto;right:max(16px,env(safe-area-inset-right));bottom:74px}
+#menu[data-s=home] .opts #modeBtn{width:190px;height:36px;letter-spacing:1px}
+#menu #side,#menu #page{box-shadow:none;background:rgba(10,14,24,.82);border-color:rgba(255,255,255,.08)}
+#menu[data-s=settings] .opts{left:160px;top:62px;grid-template-columns:repeat(2,180px)}
+#menu[data-s=home] #side{display:none}
+#menu #side{bottom:74px;gap:6px}
+#side #carInfo{font-size:10px;line-height:1.3}
+#side .stat{display:grid;grid-template-columns:80px 1fr;align-items:center;row-gap:3px}
+#side .stat i{margin:0}
+/* upgrades in two compact columns */
+#menu #side,#menu[data-s=garage] #side{top:54px;bottom:72px;width:330px}
+#menu #upgrades{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#menu #upgrades .up{grid-template-columns:1fr auto;gap:2px 6px;padding:4px 8px;font-size:12px}
+#menu #upgrades .up span small{display:none}
+#menu #upgrades .up em{grid-column:1;grid-row:2}
+#menu #upgrades .up b{grid-column:2;grid-row:1/3;font-size:11px}

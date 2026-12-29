@@ -42,6 +42,7 @@ function render() {
   room(!menu.classList.contains('hidden'));
   if (s === 'achieve') for (const [t, k, goal] of AWARDS) item(`${d.stats[k] >= goal ? '🏆' : '🔒'} ${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`);
   if (s === 'shop') CARS.forEach((c, i) => { if (!c.hidden && !d.owned.includes(i)) item(`${c.name}<br><small>🪙 ${c.price}</small>`, 'View', true, () => { go('garage'); G.pick(i); }); });
+  if (s === 'shop' && !page.childElementCount) item('You own every car 🎉');
   if (s === 'missions') MISSIONS.forEach(([t, k, goal, coins], i) => {
     const done = d.claimed.includes(i);
     item(`${t}<br><small>${Math.min(goal, Math.floor(d.stats[k]))}/${goal}</small>`, done ? 'Claimed' : `Claim ${coins}`, !done && d.stats[k] >= goal, () => { d.claimed.push(i); reward(coins); });

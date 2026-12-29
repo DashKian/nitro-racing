@@ -84,6 +84,8 @@ export class Effects {
     c.addPass(new RenderPass(this.scene, this.camera));
     if (q.bloom) {
       const bloom = new UnrealBloomPass(new THREE.Vector2(size.x >> 1, size.y >> 1), 0.55, 0.5, 1.15);
+      const hp = bloom.materialHighPassFilter;
+      hp.fragmentShader = hp.fragmentShader.replace('mix( outputColor, texel, alpha )', 'mix( outputColor, min( texel, vec4( 2.2 ) ), alpha )');
       const set = bloom.setSize.bind(bloom);
       bloom.setSize = (x, y) => set(x >> 1, y >> 1);   // half resolution
       c.addPass(bloom);
@@ -113,8 +115,10 @@ export class Effects {
     hide.forEach((o, i) => o.visible = vis[i]);
   }
 
-  render(hide, speedKmh, nitro) {
-    if (this.q.reflect) this.renderReflection(hide);
+  render(hide, speedKmh, nitro, wet = 0) {
+    const mirror = this.q.reflect && wet > 0.08;
+    this.uniforms.reflectOn.value = mirror ? 1 : 0;
+    if (mirror) this.renderReflection(hide);
     if (this.blur) this.blur.uniforms.amount.value =
       THREE.MathUtils.clamp((speedKmh - 55) / 260, 0, 0.75) * 0.11 + (nitro ? 0.035 : 0);
     this.composer.render();
