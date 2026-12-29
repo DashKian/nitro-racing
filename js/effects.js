@@ -30,6 +30,7 @@ export class Effects {
     this.mirror = new THREE.PerspectiveCamera();
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
     this.uniforms.tReflect.value = this.target.texture;
+    this.scale = 1;
     this.patch(roadMat);
   }
 
@@ -50,10 +51,21 @@ export class Effects {
     };
   }
 
+  setScale(s, w, h) {
+    if (Math.abs(s - this.scale) < 0.001) return;
+    this.scale = s;
+    const r = this.renderer;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr) * s);
+    r.setSize(w, h, false);
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    this.target.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));
+    this.composer.setSize(size.x, size.y);
+  }
+
   setQuality(q, w, h) {
     const r = this.renderer;
     this.q = q;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr) * this.scale);
     r.setSize(w, h, false);
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     this.target.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));

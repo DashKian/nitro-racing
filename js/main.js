@@ -119,6 +119,25 @@ function toggleCruise() {
 }
 $('bCruise').addEventListener('pointerdown', e => { e.preventDefault(); toggleCruise(); });
 addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) toggleCruise(); });
+// horn (H) and headlight flash (F)
+const beam = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 18), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff2cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  b.rotation.x = -Math.PI / 2; b.visible = false; scene.add(b); return b;
+})();
+let flashT = 0, signalWait = 0;
+function signal(horn) {
+  if (state !== 'play' || signalWait > 0) return;
+  signalWait = 0.6;
+  if (horn) sound.horn(); else flashT = 0.5;
+  traffic.signal(S.s, S.x);
+}
+for (const [id, code, horn] of [['bHorn', 'KeyH', true], ['bFlash', 'KeyF', false]]) {
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); signal(horn); });
+  addEventListener('keydown', e => { if (e.code === code && !e.repeat) signal(horn); });
+}
 addEventListener('contextmenu', e => e.preventDefault());
 let tilt = 0;
 addEventListener('deviceorientation', e => {
@@ -351,6 +370,17 @@ show('menu');
 const camPos = new THREE.Vector3(0, 3, 8), look = new THREE.Vector3();
 const arc = $('arc'), nitroFill = document.querySelector('#nitroBar i');
 let last = performance.now();
+// lower the render resolution when the phone can't keep up, raise it again when it can
+let fpsT = 0, fpsN = 0, prevNow = 0;
+function autoResolution(now) {
+  const d = (now - prevNow) / 1000; prevNow = now;
+  if (state !== 'play' || d > 0.25) return;
+  fpsT += d; fpsN++;
+  if (fpsT < 2) return;
+  const fps = fpsN / fpsT, s = effects.scale;
+  effects.setScale(clamp(fps < 48 ? s - 0.1 : fps > 57 ? s + 0.05 : s, 0.65, 1), innerWidth, innerHeight);
+  fpsT = fpsN = 0;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.05, (now - last) / 1000); last = now;
@@ -375,6 +405,10 @@ function frame(now) {
     player.nitro(!!input.nitro);
   }
   world.update(S.s, time);
+  signalWait -= real; flashT = state === 'play' ? flashT - real : 0;
+  beam.visible = flashT > 0 && Math.floor(flashT * 8) % 2 === 1;
+  beam.position.set(S.x, 0.05, -player.length / 2 - 9);
+  autoResolution(now);
   updateSparks(dt);
 
   if (state === 'menu') {

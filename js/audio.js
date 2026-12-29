@@ -44,6 +44,14 @@ export class Sound {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f); f.connect(g); g.connect(this.master); s.start(); s.stop(t + dur);
   }
+  horn() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2200; f.connect(g); g.connect(this.master);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.28, t + 0.02);
+    g.gain.setValueAtTime(0.28, t + 0.4); g.gain.linearRampToValueAtTime(0, t + 0.48);
+    for (const hz of [415, 523]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(t); o.stop(t + 0.5); }
+  }
   whoosh() { this.burst(2400, 0.35, 0.35, 'bandpass'); }
   crash() { this.burst(5000, 1.6, 1.1); this.burst(300, 0.9, 1.4); setTimeout(() => this.burst(3500, 0.5, 0.5, 'highpass'), 180); }
 }

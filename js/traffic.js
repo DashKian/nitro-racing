@@ -29,12 +29,24 @@ export class Traffic {
     }
   }
 
+  // horn / headlight flash: the car ahead moves over if a lane is free, otherwise speeds up
+  signal(ps, px) {
+    const v = this.list.filter(o => !o.hit && o.dir > 0 && o.s - ps > 3 && o.s - ps < 70 && Math.abs(o.x - px) < 2.6)
+      .sort((a, b) => a.s - b.s)[0];
+    if (!v) return;
+    const free = l => l >= (this.oneWay ? 0 : 2) && l <= 3 && !this.list.some(o => o !== v && (o.lane === l || Math.abs(o.x - LANES[l]) < 2) && Math.abs(o.s - v.s) < 18)
+      && !(Math.abs(px - LANES[l]) < 2.6 && v.s - ps < 14);
+    const lane = [v.lane + 1, v.lane - 1].find(free);
+    if (lane === undefined) v.boost = 4; else { v.lane = lane; v.hurry = 2; }
+    v.timer = 8;
+  }
+
   update(dt, ps, player) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const v = this.list[i];
       if (!v.hit) {
         // follow the car in front
-        let target = v.base;
+        let target = v.base * (v.boost > 0 ? 1.6 : 1);
         for (const o of this.list) {
           if (o === v || o.dir !== v.dir || Math.abs(o.x - v.x) > 2.2) continue;
           const gap = (o.s - v.s) * v.dir;
@@ -48,6 +60,7 @@ export class Traffic {
         v.speed += (target - v.speed) * Math.min(1, dt * 3);
         v.s += v.speed * v.dir * dt;
         if (behind) v.s = Math.min(v.s, player.s - room);
+        v.boost -= dt; v.hurry -= dt;
         v.timer -= dt;
         if (v.timer < 0) {
           v.timer = 5 + Math.random() * 9;
@@ -57,7 +70,7 @@ export class Traffic {
           if (clear && (d > 45 || d < -45)) v.lane = next;
         }
         const dx = LANES[v.lane] - v.x;
-        v.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 1.3);
+        v.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * (v.hurry > 0 ? 3 : 1.3));
       }
       const rel = v.s - ps;
       if (rel < -30 || rel > AHEAD + 80) { this.pool.release(v.car); this.list.splice(i, 1); continue; }
