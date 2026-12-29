@@ -7,7 +7,123 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CARS, PAINTS } from './config.js';
-import { blobTexture } from './textures.js';
+import { blobTexture, dotTexture } from './textures.js';
+
+// ---------- headlights and tail lights for every car ----------
+let L;
+function lightKit() {
+  if (L) return L;
+  const map = dotTexture();
+  const mat = (r, g, b, o = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(r, g, b), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
+  return L = {
+    plane: new THREE.PlaneGeometry(1, 1), head: mat(3, 2.8, 2.3), tail: mat(1.1, 0.03, 0.02), brake: mat(2.6, 0.08, 0.03),
+    headGlow: mat(1, 0.9, 0.7, 0), tailGlow: mat(1, 0.02, 0.01, 0), pool: mat(1, 0.9, 0.65, 0),
+  };
+}
+export function setLamps(night) {
+  const k = lightKit();
+  k.headGlow.opacity = night * 0.8; k.tailGlow.opacity = night * 0.7; k.pool.opacity = night * 0.3;
+  k.head.opacity = 0.35 + night * 0.65; k.tail.opacity = 0.5 + night * 0.5;
+  k.headGlow.visible = k.tailGlow.visible = k.pool.visible = night > 0.03;
+}
+function addLights(car, traffic) {
+  const k = lightKit(), tails = [];
+  const put = (m, sx, sy, x, y, z, back) => {
+    const o = new THREE.Mesh(k.plane, m); o.scale.set(sx, sy, 1); o.position.set(x, y, z);
+    if (!back) o.rotation.y = Math.PI;
+    car.group.add(o); return o;
+  };
+  const x = car.width / 2 - 0.33, z = car.length / 2;
+  for (const s of [-1, 1]) {
+    put(k.head, .42, .2, s * x, .66, -z - .02); put(k.headGlow, 1.1, .8, s * x, .66, -z - .05);
+    tails.push(put(k.tail, .36, .11, s * x, .8, z + .02, true)); put(k.tailGlow, .9, .6, s * x, .8, z + .05, true);
+  }
+  if (traffic) { const p = put(k.pool, car.width * 1.9, 10, 0, .04, -z - 5); p.rotation.set(-Math.PI / 2, 0, 0); }
+  car.tails = tails;
+}
+
+// ---------- spinning wheels for models that are one solid mesh ----------
+const splits = new Map(), baked = new Map();
+// a parked skeleton (CLS 63) is turned into plain meshes, so its wheels can be cut out too
+function bakeSkins(root) {
+  const skins = [], v = new THREE.Vector3();
+  root.traverse(o => { if (o.isSkinnedMesh) skins.push(o); });
+  for (const o of skins) {
+    let g = baked.get(o.geometry.uuid);
+    if (!g) {
+      o.skeleton.update();
+      const src = o.geometry.attributes.position, out = new Float32Array(src.count * 3);
+      for (let i = 0; i < src.count; i++) o.applyBoneTransform(i, v.fromBufferAttribute(src, i)).toArray(out, i * 3);
+      g = o.geometry.clone();
+      g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+      g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
+      g.computeBoundingSphere(); baked.set(o.geometry.uuid, g);
+    }
+    const m = new THREE.Mesh(g, o.material);
+    m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow;
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    o.parent.add(m); o.removeFromParent(); m.updateMatrixWorld(true);
+  }
+}
+function spinWheels(root, cfg) {
+  const r = cfg.wheelR || 0.35, halfW = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).x / 2;
+  const meshes = [], v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  bakeSkins(root);
+  root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !Array.isArray(o.material)) meshes.push(o); });
+  const points = o => {
+    const p = o.geometry.attributes.position, out = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray(out, i * 3);
+    return out;
+  };
+  let info = splits.get(cfg.file);
+  if (!info) {
+    const all = meshes.map(points), ends = [[9, -9], [9, -9]];     // where the tyres touch the road
+    for (const a of all) for (let i = 0; i < a.length; i += 3) {
+      if (a[i + 1] > 0.045 || Math.abs(a[i]) < halfW * 0.4) continue;
+      const e = ends[a[i + 2] < 0 ? 0 : 1];
+      e[0] = Math.min(e[0], a[i + 2]); e[1] = Math.max(e[1], a[i + 2]);
+    }
+    if (ends.some(e => e[0] > e[1])) return null;
+    const zc = ends.map(e => (e[0] + e[1]) / 2), parts = new Map();
+    meshes.forEach((o, n) => {
+      const a = all[n], g = o.geometry, idx = g.index?.array, count = idx ? idx.length : g.attributes.position.count;
+      const lists = [[], [], [], [], []];
+      for (let t = 0; t < count; t += 3) {
+        const tri = [0, 1, 2].map(k => idx ? idx[t + k] : t + k);
+        const i0 = tri[0] * 3, end = a[i0 + 2] < 0 ? 0 : 1, side = a[i0] < 0 ? 0 : 1;
+        const inside = tri.every(i => Math.abs(a[i * 3]) > halfW - 0.48 && (a[i * 3] < 0 ? 0 : 1) === side &&
+          (a[i * 3 + 1] - r) ** 2 + (a[i * 3 + 2] - zc[end]) ** 2 <= (r * 1.04) ** 2);
+        lists[inside ? end * 2 + side : 4].push(...tri);
+      }
+      if (lists[4].length === count) return;
+      parts.set(g.uuid, lists.map(list => {
+        if (!list.length) return null;
+        const part = new THREE.BufferGeometry();
+        for (const name in g.attributes) part.setAttribute(name, g.attributes[name]);
+        part.setIndex(list); part.computeBoundingSphere(); return part;
+      }));
+    });
+    splits.set(cfg.file, info = { zc, parts });
+  }
+  const wheels = [0, 1, 2, 3].map(i => {
+    const p = new THREE.Group();
+    p.position.set((i % 2 ? 1 : -1) * (halfW - 0.2), r, info.zc[i >> 1]);
+    root.add(p); p.updateMatrixWorld(); return p;
+  });
+  for (const o of meshes) {
+    const parts = info.parts.get(o.geometry.uuid);
+    if (!parts) continue;
+    for (let i = 0; i < 4; i++) {
+      if (!parts[i]) continue;
+      const m = new THREE.Mesh(parts[i], o.material);
+      m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow;
+      m.applyMatrix4(o.matrixWorld); root.add(m); m.updateMatrixWorld(); wheels[i].attach(m);
+    }
+    if (parts[4]) o.geometry = parts[4]; else o.visible = false;
+  }
+  return { wheels, front: wheels.slice(0, 2) };
+}
 
 const loader = new GLTFLoader();
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
@@ -179,6 +295,10 @@ function prepareModel(src, cfg, paint) {
     wheels.push(pivot);
     if (cfg.frontWheels ? cfg.frontWheels.test(node.name) : center.z < 0) front.push(pivot);
   }
+  if (!wheels.length && cfg.spin !== false) {
+    const made = spinWheels(root, cfg);
+    if (made) return { obj: root, ...made };
+  }
   return { obj: root, wheels, front };
 }
 
@@ -225,18 +345,21 @@ export class Car {
         load(light.file, light).then(src => {
           if (!src) return;
           const tint = tints[`${light.file}-${c}`] ||= paintMat(PAINTS[c]);
-          const m = prepareModel(src, light, tint);
+          const m = prepareModel(src, { ...light, spin: !suffix }, tint);
           m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
           lod.clear(); lod.add(m.obj);
-          if (lod === this.lod0) { this.wheels = []; this.front = []; }
+          if (lod === this.lod0) { this.wheels = m.wheels; this.front = []; }
+          m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
         });
       }
+      addLights(this, true);
     } else load(cfg.file, cfg).then(src => {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
       this.lod0.clear(); this.lod0.add(m.obj);
       this.wheels = m.wheels; this.front = m.front;
     });
+    if (player) addLights(this, false);
     if (player && cfg.lodFile) load(cfg.lodFile).then(src => {
       if (!src) return;
       const m = prepareModel(src, { ...cfg, scale: null }, this.paint);
@@ -258,6 +381,7 @@ export class Car {
     this.phase = ((this.phase || 0) + dt) % 0.7;
     this.lamps.forEach((g, i) => g.visible = side === (i ? 1 : -1) && this.phase < 0.4);
   }
+  brake(on) { if (this.tails && on !== this.braking) { this.braking = on; this.tails.forEach(t => t.material = on ? L.brake : L.tail); } }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
     const far = dist > (this.paint ? 130 : 70);

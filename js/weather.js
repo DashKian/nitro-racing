@@ -1,7 +1,7 @@
 // Sunset → night → rain → fog → snow, changing every STEP metres with a smooth fade.
 import * as THREE from 'three';
 import { dotTexture } from './textures.js';
-const STEP = 1500, N = 700;
+const STEP = 1500, BLEND = 0.4, N = 700;   // the last 40% of each leg fades into the next weather
 const look = (name, fog, density, sky, sun, hemi, exposure, rain = 0, snow = 0, lamps = 0, day = 0, light = 0xffb066) =>
   ({ name, fog: new THREE.Color(fog), sky: new THREE.Color(...sky), density, sun, hemi, exposure, rain, snow, lamps, day, light: new THREE.Color(light) });
 export const LOOKS = [
@@ -27,11 +27,24 @@ export class Weather {
     this.snow = make(THREE.Points, 1, new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, map: dotTexture(), transparent: true, opacity: 0.9, depthWrite: false }));
   }
 
+  // the look at a given distance, blended with the next one so nothing changes suddenly
+  at(distance) {
+    if (this.fixed >= 0) return LOOKS[this.fixed];
+    const p = distance / STEP, i = Math.floor(p), A = LOOKS[i % LOOKS.length], B = LOOKS[(i + 1) % LOOKS.length];
+    const t = THREE.MathUtils.smoothstep(p - i, 1 - BLEND, 1);
+    if (!t) return A;
+    const out = this.mixed ||= { fog: new THREE.Color(), sky: new THREE.Color(), light: new THREE.Color() };
+    for (const k of ['fog', 'sky', 'light']) out[k].copy(A[k]).lerp(B[k], t);
+    for (const k of ['density', 'sun', 'hemi', 'exposure', 'rain', 'snow', 'lamps', 'day']) out[k] = THREE.MathUtils.lerp(A[k], B[k], t);
+    out.name = t > 0.5 ? B.name : A.name;
+    return out;
+  }
+
   // distance in metres since the start of the run; returns the new name when it changes
   update(dt, distance, speed) {
-    const i = this.fixed >= 0 ? this.fixed : Math.floor(distance / STEP) % LOOKS.length, L = LOOKS[i], changed = i !== this.i;
-    this.i = i;
-    const k = distance ? Math.min(1, dt * 0.8) : 1, mix = (a, b) => a + (b - a) * k;
+    const L = this.at(distance), changed = L.name !== (this.name ?? LOOKS[0].name);
+    this.name = L.name;
+    const k = distance ? Math.min(1, dt * 0.7) : 1, mix = (a, b) => a + (b - a) * k;
     const f = this.scene.fog, tint = this.sky.material.uniforms.tint.value;
     f.color.lerp(L.fog, k); f.density = mix(f.density, L.density); tint.lerp(L.sky, k);
     this.sun.intensity = mix(this.sun.intensity, L.sun); this.hemi.intensity = mix(this.hemi.intensity, L.hemi);
@@ -40,14 +53,16 @@ export class Weather {
     const day = this.sky.material.uniforms.day;
     day.value = mix(day.value, L.day); this.sun.color.lerp(L.light, k);
     this.wet = mix(this.wet ?? 0, L.rain);
-    this.fall(this.rain, L.rain, dt, 22, speed, true);
-    this.fall(this.snow, L.snow, dt, 2.5, speed, false);
+    this.snowing = mix(this.snowing ?? 0, L.snow);
+    this.fall(this.rain, this.wet, dt, 22, speed, true);
+    this.fall(this.snow, this.snowing, dt, 2.5, speed, false);
     return changed ? L.name : null;
   }
 
   fall(obj, on, dt, down, speed, streak) {
-    obj.visible = on > 0;
-    if (!on) return;
+    obj.visible = on > 0.02;
+    if (!obj.visible) return;
+    obj.geometry.setDrawRange(0, Math.ceil(N * on) * (streak ? 2 : 1));   // drizzle first, then heavy
     const p = obj.geometry.attributes.position;
     this.drops.forEach((d, n) => {
       d[1] -= down * dt; d[2] += speed * dt * 0.6;

@@ -1,7 +1,22 @@
 // Detailed 3D pine, a city skyline across the lake, and a road tunnel. All generated in code.
 import * as THREE from 'three';
 import { roadX, roadYaw } from './world.js';
-import { hash, stoneWallTexture } from './textures.js';
+import { hash, stoneWallTexture, dotTexture } from './textures.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+function grassGeometry() {
+  const pos = [], col = [];
+  for (let i = 0; i < 14; i++) {
+    const a = hash(i) * 7, d = hash(i + 40) * 0.45, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.5 + hash(i + 80) * 0.6;
+    pos.push(x - .05, 0, z, x + .05, 0, z, x + (hash(i + 9) - .5) * .4, h, z + (hash(i + 3) - .5) * .4);
+    col.push(.08, .12, .03, .08, .12, .03, .35, .4, .14);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  return g;
+}
 
 // pine: trunk plus tiers of drooping, jagged branches (height 1.9, width 1, like the old billboard)
 export function pineGeometry() {
@@ -52,6 +67,17 @@ export class Scenery {
     const concrete = new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.9, map: wall.map, normalMap: wall.normal, emissive: 0x17130f });
     this.shell = inst(box, concrete, 150); this.shell.castShadow = this.shell.receiveShadow = true;
     this.lamps = inst(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.1, 1) }), 220);
+    this.grass = inst(grassGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 420);
+    const stone = new THREE.DodecahedronGeometry(1, 0);
+    this.stones = inst(stone, new THREE.MeshStandardMaterial({ color: 0x80756a, roughness: 0.95, flatShading: true }), 90);
+    this.stones.castShadow = true;
+    // street lights: pole with an arm over the road, lit at night with a pool of light below
+    const pole = mergeGeometries([new THREE.CylinderGeometry(.08, .12, 7.5, 8).translate(0, 3.75, 0), new THREE.BoxGeometry(2.2, .09, .09).translate(1.05, 7.45, 0), new THREE.BoxGeometry(.6, .14, .3).translate(2.1, 7.42, 0)]);
+    this.streets = inst(pole, new THREE.MeshStandardMaterial({ color: 0x6b7078, metalness: 0.8, roughness: 0.4 }), 14);
+    this.streets.castShadow = true;
+    const glowMat = (o) => new THREE.MeshBasicMaterial({ map: dotTexture(), color: new THREE.Color(1, 0.72, 0.38), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.bulbs = inst(new THREE.PlaneGeometry(1, 1), glowMat(1), 14);
+    this.pools = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowMat(0), 14);
     this.o = new THREE.Object3D();
   }
 
@@ -60,7 +86,33 @@ export class Scenery {
   }
 
   // returns true while the player is inside the tunnel
-  update(ps, night) {
+  verge(ps, night, menu) {
+    let g = 0, k = 0, n = 0;
+    for (let id = Math.floor(ps / 2) - 3; id < Math.floor(ps / 2) + 105 && g < 419; id++) {
+      const s = id * 2;
+      if (within(s, TUNNEL)) continue;
+      const x = roadX(s, ps), z = ps - s;
+      for (const side of [0, 1]) {
+        const h = 0.35 + hash(id * 5 + side) * 0.4;
+        const off = side ? 9.9 + hash(id * 3) * 0.9 : -8.55 - hash(id * 7) * 0.65;
+        this.put(this.grass, g++, x + off, 0, z - hash(id + side), h, h, h, id * 2.3);
+      }
+      if (id % 3 === 0 && k < 90) { const r = 0.12 + hash(id * 11) * 0.3; this.put(this.stones, k++, x + 10.4 + hash(id * 13) * 0.5, r * 0.4, z, r, r * 0.7, r, id); }
+    }
+    for (let id = Math.floor(ps / 45); id < Math.floor(ps / 45) + 14; id++) {
+      const s = id * 45 + 12, x = roadX(s, ps), z = ps - s, ry = roadYaw(s, ps);
+      if (menu || within(s, TUNNEL)) continue;
+      this.put(this.streets, n, x - 9, 0, z, 1, 1, 1, ry);
+      this.put(this.bulbs, n, x - 6.9, 7.3, z + 0.2, 0.4 + night * 1.6, 0.25 + night, 1);
+      this.put(this.pools, n++, x - 5, 0.05, z, 11, 1, 14, ry);
+    }
+    this.pools.material.opacity = night * 0.4; this.pools.visible = night > 0.03;
+    this.bulbs.material.color.setRGB(1, 0.72, 0.38).multiplyScalar(0.2 + night * 3);
+    for (const [m, c] of [[this.grass, g], [this.stones, k], [this.streets, n], [this.bulbs, n], [this.pools, n]]) { m.count = c; m.instanceMatrix.needsUpdate = true; }
+  }
+
+  update(ps, night, menu) {
+    this.verge(ps, night, menu);
     let t = 0, w = 0, l = 0;
     for (let id = Math.floor(ps / 14) - 2; id < Math.floor(ps / 14) + 40 && t < 120; id++) {
       const s = id * 14;

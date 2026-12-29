@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CARS, STARTER, PAINTS, QUALITY } from './config.js';
 import { World, roadX, roadYaw, curvature } from './world.js';
 import { installHeightFog, buildSky } from './sky.js';
-import { Car, preloadTraffic } from './cars.js';
+import { Car, preloadTraffic, setLamps } from './cars.js';
+import { Crash } from './crash.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
@@ -87,6 +88,8 @@ function updateSparks(dt) {
   }
   p.needsUpdate = true;
 }
+
+const wreck = new Crash(scene, emit);
 
 // ---------- player ----------
 let player;
@@ -180,6 +183,7 @@ function newRun() {
   crash = null;
   for (const k in held) { held[k] = false; $(k).classList.remove('on'); }
   setCruise(0);
+  wreck.reset();
   world.setOneWay(data.oneWay);
   traffic.reset(0, data.oneWay);
   player.group.rotation.set(0, 0, 0);
@@ -297,33 +301,22 @@ function collisions() {
 }
 
 function startCrash(v) {
-  const side = Math.sign(S.x - v.x) || 1;
-  crash = { t: 0, v, side, speed: S.v, rel: S.v - v.speed * v.dir, vy: Math.min(5, S.v / 12), y: 0 };
-  v.hit = { vy: Math.min(4, S.v / 16), speed: v.dir * v.speed + S.v * 0.45 };
+  wreck.start(S, player, v);
+  crash = { t: 0, side: Math.sign(S.x - v.x) || 1, speed: S.v };
+  S.wreck = true; S.slow = 0;
   state = 'crash';
   honk(false);
   player.nitro(false);
-  emit(S.x - side * player.width / 2, 0.8, -player.length / 2, 120);
+  emit((S.x + v.x) / 2, 0.8, -player.length / 2, 120);
   sound.crash(); if (data.vibrate) navigator.vibrate?.(250);
 }
 
 function updateCrash(dt, real) {
   crash.t += real;
-  crash.speed = Math.max(0, crash.speed - 14 * dt);
-  S.s += crash.speed * dt;
-  S.x = clamp(S.x + crash.side * crash.speed * 0.08 * dt, -7, 7);
-  crash.vy -= 9.8 * dt; crash.y = Math.max(0, crash.y + crash.vy * dt);
-  const g = player.group;
-  g.position.y = crash.y;
-  g.rotation.y += crash.side * crash.speed * 0.045 * dt;
-  g.rotation.z = -crash.side * Math.min(0.5, crash.y * 0.35);
-  const v = crash.v, h = v.hit;
-  h.speed *= 1 - dt * 0.6; v.s += h.speed * dt; v.x = clamp(v.x - crash.side * 4 * dt, -7, 7);
-  h.vy -= 9.8 * dt;
-  const o = v.car.group;
-  o.position.y = Math.max(0, o.position.y + h.vy * dt);
-  o.rotation.y -= crash.side * h.speed * 0.05 * dt;
-  if (crash.t > 3.4) finish();
+  wreck.update(dt, traffic);
+  crash.speed = Math.abs(wreck.main.vf);
+  player.group.position.x = S.x; player.group.position.z = 0;
+  if (crash.t > 5) finish();
 }
 
 function finish(title = 'CRASHED') {
@@ -419,6 +412,7 @@ THREE.DefaultLoadingManager.onProgress = (url, done, total) => {
 };
 THREE.DefaultLoadingManager.onLoad = loaded;
 setTimeout(loaded, 20000);   // never stay stuck on a slow or broken download
+for (const t of [...Object.values(world.roadMaps), world.roadMat.normalMap]) if (t?.isTexture) t.anisotropy = renderer.capabilities.getMaxAnisotropy();
 preloadTraffic().then(() => renderer.compile(scene, camera));
 setCar(data.car);
 newRun();
@@ -465,6 +459,7 @@ function frame(now) {
     g.rotation.set(input.gas ? 0.008 : input.brake ? -0.018 : 0, roadYaw(S.s, S.s) - S.steer * 0.075, S.steer * 0.018 * Math.min(1, S.v / 30));
     player.animate(dt, state === 'play' ? S.v : 0, S.steer);
     player.nitro(!!input.nitro);
+    player.brake(!!input.brake);
   }
   world.update(S.s, time);
   const racing = state !== 'menu';
@@ -477,8 +472,9 @@ function frame(now) {
   beam.scale.y = honking ? 1.5 : 1;
   beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
   if (state === 'menu') sun.intensity = Math.min(sun.intensity, 1.4);   // no white glare in the showroom
+  setLamps(weather.lamps);
   autoResolution(now);
-  if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps)) weather.rain.visible = weather.snow.visible = false;
+  if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps, state === 'menu')) weather.rain.visible = weather.snow.visible = false;
   effects.uniforms.dry.value = 1 - weather.wet;
   const day = sky.material.uniforms.day.value;
   world.waterMat.envMapIntensity = 1 - 0.85 * day;
@@ -496,7 +492,8 @@ function frame(now) {
     look.set(0, 0.4, 0);
     camera.fov = 55;
   } else if (state === 'crash' || state === 'over') {
-    camPos.lerp(look.set(S.x - crash.side * 6, 2.4, 6), Math.min(1, real * 1.6));
+    const orbit = Math.min(crash.t || 0, 5) * 0.18;
+    camPos.lerp(look.set(S.x - crash.side * 7 * Math.cos(orbit), 2.8, 7 + 2 * Math.sin(orbit)), Math.min(1, real * 1.8));
     camera.position.copy(camPos);
     const j = state === 'crash' ? Math.max(0, 1 - crash.t * 1.5) * 0.35 : 0;
     camera.position.x += (Math.random() - .5) * j; camera.position.y += (Math.random() - .5) * j;

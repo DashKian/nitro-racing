@@ -52,12 +52,16 @@ export class Traffic {
           const gap = (o.s - v.s) * v.dir;
           if (gap > 0 && gap < 18) target = Math.min(target, gap < 9 ? o.speed * 0.7 : o.speed);
         }
+        const to = (player.s - v.s) * v.dir;
+        if (player.wreck && to > 6 && to < 90) target = 0;     // brake for the wreck
         // never drive into the player from behind
         const back = (player.s - v.s) * v.dir;
         const room = (v.car.length + (player.length || 5)) / 2 + 1.5;
         const behind = v.dir > 0 && back > room - 2 && Math.abs(v.x - player.x) < 2.6;
         if (behind && back < room + 20) target = Math.min(target, back < room + 8 ? player.v * 0.9 : player.v);
+        const before = v.speed;
         v.speed += (target - v.speed) * Math.min(1, dt * 3);
+        v.car.brake(dt > 0 && (before - v.speed) / dt > 1.5);
         v.s += v.speed * v.dir * dt;
         if (behind) v.s = Math.min(v.s, player.s - room);
         v.boost -= dt; v.hurry -= dt;
