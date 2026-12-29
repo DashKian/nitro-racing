@@ -40,5 +40,4 @@ button.on{background:rgba(255,170,60,.8);color:#111}
 
 
 #speedo{left:auto;right:185px;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:none}
-#pads #bHorn,#pads #bFlash{left:10px;bottom:calc(env(safe-area-inset-bottom) + 94px)}
-#pads #bFlash{left:88px}
+#pads #bHorn{left:10px;bottom:calc(env(safe-area-inset-bottom) + 94px)}

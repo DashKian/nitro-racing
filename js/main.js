@@ -121,7 +121,7 @@ function toggleCruise() {
 }
 $('bCruise').addEventListener('pointerdown', e => { e.preventDefault(); toggleCruise(); });
 addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) toggleCruise(); });
-// horn (H) and headlight flash (F)
+// horn and high beam: one button, on while held (H or F)
 const beam = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
@@ -129,17 +129,20 @@ const beam = (() => {
   const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 18), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff2cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
   b.rotation.x = -Math.PI / 2; b.visible = false; scene.add(b); return b;
 })();
-let flashT = 0, signalWait = 0;
-function signal(horn) {
-  if (state !== 'play' || signalWait > 0) return;
-  signalWait = 0.6;
-  if (horn) sound.horn(); else flashT = 0.5;
-  traffic.signal(S.s, S.x);
+let honking = false, signalWait = 0;
+function honk(on) {
+  on = on && state === 'play';
+  $('bHorn').classList.toggle('on', on);
+  if (on === honking) return;
+  honking = on; sound.horn(on);
+  if (on) { traffic.signal(S.s, S.x); signalWait = 1; }
 }
-for (const [id, code, horn] of [['bHorn', 'KeyH', true], ['bFlash', 'KeyF', false]]) {
-  $(id).addEventListener('pointerdown', e => { e.preventDefault(); signal(horn); });
-  addEventListener('keydown', e => { if (e.code === code && !e.repeat) signal(horn); });
-}
+$('bHorn').addEventListener('pointerdown', e => { e.preventDefault(); honk(true); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) $('bHorn').addEventListener(ev, () => honk(false));
+const HORN_KEYS = ['KeyH', 'KeyF'];
+addEventListener('keydown', e => { if (HORN_KEYS.includes(e.code) && !e.repeat) honk(true); });
+addEventListener('keyup', e => { if (HORN_KEYS.includes(e.code)) honk(false); });
+addEventListener('blur', () => honk(false));
 addEventListener('contextmenu', e => e.preventDefault());
 let tilt = 0;
 addEventListener('deviceorientation', e => {
@@ -165,6 +168,7 @@ function newRun() {
 }
 function show(name) {
   state = name;
+  if (name !== 'play') { honk(false); for (const k in held) { held[k] = false; $(k).classList.remove('on'); } }
   $('menu').classList.toggle('hidden', name !== 'menu');
   $('hud').classList.toggle('hidden', name !== 'play' && name !== 'crash');
   $('over').classList.toggle('hidden', name !== 'over' && name !== 'pause');
@@ -266,6 +270,7 @@ function startCrash(v) {
   crash = { t: 0, v, side, speed: S.v, rel: S.v - v.speed * v.dir, vy: Math.min(5, S.v / 12), y: 0 };
   v.hit = { vy: Math.min(4, S.v / 16), speed: v.dir * v.speed + S.v * 0.45 };
   state = 'crash';
+  honk(false);
   player.nitro(false);
   emit(S.x - side * player.width / 2, 0.8, -player.length / 2, 120);
   sound.crash(); navigator.vibrate?.(250);
@@ -419,14 +424,14 @@ function frame(now) {
     player.nitro(!!input.nitro);
   }
   world.update(S.s, time);
-  signalWait -= real; flashT = state === 'play' ? flashT - real : 0;
   const racing = state !== 'menu';
   const change = weather.update(real, racing ? S.s : 0, state === 'play' ? S.v : 0);
   if (change && state === 'play') popup(change);
-  const flashing = flashT > 0 && Math.floor(flashT * 8) % 2 === 1;
-  beam.visible = racing && (flashing || weather.lamps > 0.05);
-  beam.material.opacity = flashing ? 1 : weather.lamps * 0.55;
-  beam.position.set(S.x, 0.05, -player.length / 2 - 9);
+  if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x); signalWait = 1; }   // keep asking while held
+  beam.visible = racing && (honking || weather.lamps > 0.05);
+  beam.material.opacity = honking ? 1 : weather.lamps * 0.55;
+  beam.scale.y = honking ? 1.5 : 1;
+  beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
   autoResolution(now);
   updateSparks(dt);
 
