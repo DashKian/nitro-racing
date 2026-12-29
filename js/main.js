@@ -7,7 +7,8 @@ import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { Scenery } from './scenery.js';
-import { Weather } from './weather.js';
+import { Weather, LOOKS } from './weather.js';
+import { dotTexture } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -22,6 +23,7 @@ if (!data.perf) { data.perf = true; data.quality = 'Low'; }
 if (!data.gfx2) { data.gfx2 = true; data.quality = 'High'; }
 if (!data.v3) { data.v3 = true; const ids = CARS.flatMap((c, i) => /gt86|peugeot|mclaren_p1/.test(c.file) ? [i] : []); data.owned = [...new Set([...data.owned, ...ids])]; data.car = ids[0]; }
 if (CARS[data.car]?.hidden !== false) data.car = 0;
+for (const [k, v] of Object.entries({ weather: -1, vibrate: true, slowmo: true, sens: 1, fps: false })) data[k] ??= v;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
 // ---------- renderer / scene ----------
@@ -41,6 +43,7 @@ const effects = new Effects(renderer, scene, camera, world.roadMat);
 const sound = new Sound();
 sound.setMuted(data.muted);
 
+let repaint = false;
 function applyQuality() {
   const q = QUALITY[data.quality];
   renderer.shadowMap.enabled = q.shadow > 0;
@@ -54,6 +57,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   camera.aspect = w / h; camera.updateProjectionMatrix();
   effects.setQuality(QUALITY[data.quality], w, h);
+  repaint = true;
 }
 addEventListener('resize', resize);
 
@@ -61,7 +65,7 @@ addEventListener('resize', resize);
 const SPARKS = 150;
 const sparkGeo = new THREE.BufferGeometry();
 sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3).fill(-999), 3));
-const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: new THREE.Color(6, 2.6, 0.6), size: 0.09 }));
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: new THREE.Color(6, 2.6, 0.6), size: 0.11, map: dotTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 sparks.frustumCulled = false; scene.add(sparks);
 const sparkVel = Array.from({ length: SPARKS }, () => new THREE.Vector3());
 let sparkNext = 0;
@@ -96,6 +100,7 @@ function stats(id) {
   };
 }
 function setCar(id) {
+  sound.setCar(CARS[id].file);
   if (player && player.id !== id) { scene.remove(player.group); player = null; }
   if (!player) { player = new Car(id, { player: true, color: data.colors[id] || 0 }); scene.add(player.group); }
 }
@@ -108,6 +113,10 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 for (const id of ['bLeft', 'bRight', 'bGas', 'bBrake', 'bNitro']) {
   const b = $(id), set = v => e => { e.preventDefault(); held[id] = v; b.classList.toggle('on', v); };
   b.addEventListener('pointerdown', set(true));
+  if (id === 'bLeft' || id === 'bRight') {
+    b.addEventListener('pointerdown', e => b.releasePointerCapture?.(e.pointerId));
+    b.addEventListener('pointerenter', e => { if (e.buttons) set(true)(e); });
+  }
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(ev, set(false));
 }
 // cruise control: tap to hold the current speed, tap again or brake to cancel
@@ -152,6 +161,12 @@ addEventListener('deviceorientation', e => {
   if (e.gamma == null) return;
   const t = clamp(e.gamma / 22, -1, 1);
   tilt = Math.abs(t) < 0.06 ? 0 : t;
+  // in landscape the roll axis is beta, and its sign depends on which way the phone is turned
+  const angle = screen.orientation?.angle ?? window.orientation ?? 0;
+  if (e.beta != null && (angle === 90 || angle === 270 || angle === -90)) {
+    const b = clamp((angle === 90 ? e.beta : -e.beta) / 22, -1, 1);
+    tilt = Math.abs(b) < 0.06 ? 0 : b;
+  }
 });
 
 // ---------- game state ----------
@@ -177,11 +192,22 @@ function show(name) {
   $('over').classList.toggle('hidden', name !== 'over' && name !== 'pause');
   const paused = name === 'pause';
   $('resumeBtn').classList.toggle('hidden', !paused);
-  $('againBtn').classList.toggle('hidden', paused);
-  if (paused) { $('overTitle').textContent = 'PAUSED'; $('result').textContent = ''; }
+  $('againBtn').textContent = 'RESTART';
+  if (paused) { $('overTitle').textContent = 'PAUSED'; $('result').textContent = `Score ${Math.floor(S.score)} · ${(S.s / 1000).toFixed(2)} km`; }
 }
 function pause() { if (state === 'play') show('pause'); else if (state === 'pause') show('play'); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play') show('pause'); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
+
+// Android back button (called from MainActivity). false = leave the app
+window.onBack = () => {
+  if (state === 'play' || state === 'pause') pause();
+  else if (state === 'over') $('garageBtn').click();
+  else if (state === 'menu') {
+    if ($('menu').dataset.s === 'home') return false;
+    document.querySelector('#nav [data-s=home]').click();
+  }
+  return true;
+};
 
 function start() {
   sound.start();
@@ -199,7 +225,7 @@ function drive(dt) {
   const gas = keys.ArrowUp || keys.KeyW || held.bGas;
   const brake = keys.ArrowDown || keys.KeyS || held.bBrake;
   const nitro = (keys.Space || keys.ShiftLeft || held.bNitro) && S.nitro > 0;
-  S.steer += (steer - S.steer) * Math.min(1, dt * 9);
+  S.steer += (steer - S.steer) * Math.min(1, dt * 9 * data.sens);
 
   const top = st.top * (nitro ? 1.18 : 1);
   let a = -0.8 - S.v * 0.012;
@@ -212,7 +238,7 @@ function drive(dt) {
   S.nitro = clamp(S.nitro + (nitro ? -dt : dt * 0.08), 0, st.nitro);
 
   const grip = Math.min(1, S.v / 12);
-  S.x += S.steer * (4 + 8 * st.handling) * grip * dt;
+  S.x += S.steer * (4 + 8 * st.handling) * grip * data.sens * dt;
   S.x -= curvature(S.s) * S.v * S.v * 0.18 * (1.3 - st.handling) * dt;
   const limit = 8.1 - player.width / 2;
   if (Math.abs(S.x) > limit) {
@@ -262,6 +288,8 @@ function collisions() {
         S.score += bonus; S.bonusCoins += 5;
         S.nitro = Math.min(S.st.nitro, S.nitro + 0.6);
         popup(`NEAR MISS x${S.combo}  +${bonus}`); sound.whoosh();
+        if (data.vibrate) navigator.vibrate?.(30);
+        if (data.slowmo && kmh > 150 && lat < 0.5) S.slow = 0.45;
       }
     }
   }
@@ -276,7 +304,7 @@ function startCrash(v) {
   honk(false);
   player.nitro(false);
   emit(S.x - side * player.width / 2, 0.8, -player.length / 2, 120);
-  sound.crash(); navigator.vibrate?.(250);
+  sound.crash(); if (data.vibrate) navigator.vibrate?.(250);
 }
 
 function updateCrash(dt, real) {
@@ -302,7 +330,8 @@ function finish(title = 'CRASHED') {
   const coins = data.mode === 'free' ? 0 : Math.floor(S.score / 40) + S.bonusCoins;
   const t = data.stats ||= { runs: 0, km: 0, near: 0 };
   if (data.mode !== 'free') { t.runs++; t.km += S.s / 1000; t.near += S.near; }
-  data.coins += coins; data.best = Math.max(data.best, Math.floor(S.score)); save();
+  data.coins += coins; if (data.mode !== 'free') data.best = Math.max(data.best, Math.floor(S.score));
+  save();
   show('over');
   $('overTitle').textContent = title;
   $('result').innerHTML = `Score <b>${Math.floor(S.score)}</b> (best ${data.best})<br>Distance ${(S.s / 1000).toFixed(2)} km<br>Near misses ${S.near}<br>🪙 +${coins}`;
@@ -347,7 +376,12 @@ function refreshMenu() {
   $('modeBtn').textContent = MODES[data.mode];
   $('ctrlBtn').textContent = data.tilt ? 'TILT' : 'BUTTONS';
   $('qualBtn').textContent = 'GFX ' + data.quality;
-  $('muteBtn').textContent = data.muted ? '🔇' : '🔊';
+  $('muteBtn').textContent = data.muted ? 'SOUND OFF' : 'SOUND ON';
+  $('weatherBtn').textContent = 'WEATHER: ' + (data.weather < 0 ? 'AUTO' : LOOKS[data.weather].name);
+  $('sensBtn').textContent = 'STEERING: ' + { 0.75: 'SOFT', 1: 'NORMAL', 1.3: 'SHARP' }[data.sens];
+  $('vibBtn').textContent = 'VIBRATION: ' + (data.vibrate ? 'ON' : 'OFF');
+  $('slowBtn').textContent = 'SLOW-MO: ' + (data.slowmo ? 'ON' : 'OFF');
+  $('fpsBtn').textContent = 'FPS: ' + (data.fps ? 'ON' : 'OFF');
 }
 const cycle = d => { do browse = (browse + d + CARS.length) % CARS.length; while (CARS[browse].hidden); refreshMenu(); };
 $('prevCar').onclick = () => cycle(-1);
@@ -356,6 +390,9 @@ $('modeBtn').onclick = () => { const k = Object.keys(MODES); data.mode = k[(k.in
 $('ctrlBtn').onclick = () => { data.tilt = !data.tilt; if (data.tilt) window.DeviceOrientationEvent?.requestPermission?.().catch(() => {}); save(); refreshMenu(); };
 $('qualBtn').onclick = () => { const k = Object.keys(QUALITY); data.quality = k[(k.indexOf(data.quality) + 1) % k.length]; save(); applyQuality(); refreshMenu(); };
 $('muteBtn').onclick = () => { data.muted = !data.muted; sound.start(); sound.setMuted(data.muted); save(); refreshMenu(); };
+$('weatherBtn').onclick = () => { data.weather = data.weather + 1 >= LOOKS.length ? -1 : data.weather + 1; save(); refreshMenu(); };
+$('sensBtn').onclick = () => { const k = [0.75, 1, 1.3]; data.sens = k[(k.indexOf(data.sens) + 1) % 3]; save(); refreshMenu(); };
+for (const [id, key] of [['vibBtn', 'vibrate'], ['slowBtn', 'slowmo'], ['fpsBtn', 'fps']]) $(id).onclick = () => { data[key] = !data[key]; if (!data.fps) $('fps').textContent = ''; save(); refreshMenu(); };
 $('playBtn').onclick = () => {
   if (data.owned.includes(browse)) return start();
   if (data.coins >= CARS[browse].price) { data.coins -= CARS[browse].price; data.owned.push(browse); save(); refreshMenu(); }
@@ -382,7 +419,7 @@ THREE.DefaultLoadingManager.onProgress = (url, done, total) => {
 };
 THREE.DefaultLoadingManager.onLoad = loaded;
 setTimeout(loaded, 20000);   // never stay stuck on a slow or broken download
-preloadTraffic();
+preloadTraffic().then(() => renderer.compile(scene, camera));
 setCar(data.car);
 newRun();
 refreshMenu();
@@ -400,6 +437,7 @@ function autoResolution(now) {
   fpsT += d; fpsN++;
   if (fpsT < 2) return;
   const fps = fpsN / fpsT, s = effects.scale;
+  $('fps').textContent = data.fps ? `${Math.round(fps)} FPS · ${Math.round(s * 100)}%` : '';
   effects.setScale(clamp(fps < 48 ? s - 0.1 : fps > 57 ? s + 0.05 : s, 0.6, 1), innerWidth, innerHeight);
   fpsT = fpsN = 0;
 }
@@ -407,8 +445,9 @@ const dayWater = new THREE.Color(0x2f6f8f);
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.05, (now - last) / 1000); last = now;
-  if (state === 'pause') { sound.update(0, false, false, false); return; }
-  const dt = state === 'crash' ? real * 0.28 : real;   // slow motion
+  if (state === 'pause') { sound.update(0, false, false, false); if (repaint) { repaint = false; effects.render(world.hideInReflection, 0, false); } return; }
+  if (S.slow > 0) S.slow -= real;
+  const dt = state === 'crash' ? real * 0.28 : S.slow > 0 ? real * 0.45 : real;   // slow motion
   time += dt;
   let input = { gas: false, nitro: false };
 
@@ -429,6 +468,7 @@ function frame(now) {
   }
   world.update(S.s, time);
   const racing = state !== 'menu';
+  weather.fixed = data.weather;
   const change = weather.update(real, racing ? S.s : 0, state === 'play' ? S.v : 0);
   if (change && state === 'play') popup(change);
   if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x); signalWait = 1; }   // keep asking while held
@@ -436,6 +476,7 @@ function frame(now) {
   beam.material.opacity = honking ? 1 : weather.lamps * 0.55;
   beam.scale.y = honking ? 1.5 : 1;
   beam.position.set(S.x, 0.05, -player.length / 2 - 9 * beam.scale.y);
+  if (state === 'menu') sun.intensity = Math.min(sun.intensity, 1.4);   // no white glare in the showroom
   autoResolution(now);
   if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps)) weather.rain.visible = weather.snow.visible = false;
   effects.uniforms.dry.value = 1 - weather.wet;
@@ -493,6 +534,7 @@ function frame(now) {
     $('score').textContent = Math.floor(S.score);
     $('dist').textContent = (S.s / 1000).toFixed(1);
     $('speed').textContent = Math.round(kmh);
+    $('gear').textContent = sound.gear(kmh);
     arc.style.strokeDashoffset = 236 * (1 - Math.min(1, kmh / 360));
     nitroFill.style.width = (S.nitro / S.st.nitro * 100) + '%';
   }

@@ -1,4 +1,4 @@
-import { CARS, LANES } from './config.js';
+import { LANES } from './config.js';
 import { Pool } from './cars.js';
 import { roadX, roadYaw } from './world.js';
 
@@ -22,7 +22,7 @@ export class Traffic {
       const nearby = new Set(this.list.filter(o => Math.abs(o.s - s) < 16).map(o => o.lane));
       nearby.add(lane);
       if (nearby.size > 3) continue;
-      const car = this.pool.get(Math.floor(Math.random() * CARS.length));
+      const car = this.pool.get(Math.floor(Math.random() * 5));
       const speed = (dir < 0 ? 16 + Math.random() * 7 : 17 + Math.random() * 10);
       this.list.push({ car, lane, x: LANES[lane], s, dir, speed, base: speed, timer: 4 + Math.random() * 8 });
       return;
@@ -37,7 +37,7 @@ export class Traffic {
     const free = l => l >= (this.oneWay ? 0 : 2) && l <= 3 && !this.list.some(o => o !== v && (o.lane === l || Math.abs(o.x - LANES[l]) < 2) && Math.abs(o.s - v.s) < 18)
       && !(Math.abs(px - LANES[l]) < 2.6 && v.s - ps < 14);
     const lane = [v.lane + 1, v.lane - 1].find(free);
-    if (lane === undefined) v.boost = 4; else { v.lane = lane; v.hurry = 2; }
+    if (lane === undefined) v.boost = 4; else { v.lane = lane; v.hurry = 2; v.next = undefined; }
     v.timer = 8;
   }
 
@@ -67,7 +67,13 @@ export class Traffic {
           const next = v.lane ^ 1;                       // stays on its own half of the road
           const clear = !this.list.some(o => o !== v && o.lane === next && Math.abs(o.s - v.s) < 20);
           const d = v.s - player.s;
-          if (clear && (d > 45 || d < -45)) v.lane = next;
+          if (clear && (d > 45 || d < -45)) { v.next = next; v.wait = 1.1; }
+        }
+        if (v.next !== undefined && (v.wait -= dt) <= 0) {
+          const clear = !this.list.some(o => o !== v && o.lane === v.next && Math.abs(o.s - v.s) < 20);
+          const d = v.s - player.s;
+          if (clear && (d > 30 || d < -30)) v.lane = v.next;
+          v.next = undefined;
         }
         const dx = LANES[v.lane] - v.x;
         v.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * (v.hurry > 0 ? 3 : 1.3));
@@ -81,6 +87,8 @@ export class Traffic {
         v.car.animate(dt, v.speed);
       }
       v.car.setLOD(Math.abs(rel));
+      const to = LANES[v.next ?? v.lane] - v.x;
+      v.car.blink(!v.hit && Math.abs(to) > 0.3 ? Math.sign(to) * v.dir : 0, dt);
     }
     while (this.list.length < this.count) {
       const n = this.list.length;

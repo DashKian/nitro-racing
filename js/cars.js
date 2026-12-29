@@ -243,6 +243,21 @@ export class Car {
       this.lod1.clear(); this.lod1.add(m.obj);
     });
   }
+  // amber indicators: side is -1 (car's left), 1 (right) or 0 (off)
+  blink(side, dt) {
+    if (!side && !this.lamps) return;
+    if (!this.lamps) {
+      const geo = shared.blinkGeo ||= new THREE.BoxGeometry(0.2, 0.12, 0.08);
+      const mat = shared.blinkMat ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, 0.1) });
+      this.lamps = [-1, 1].map(s => {
+        const g = new THREE.Group();
+        for (const z of [-1, 1]) { const m = new THREE.Mesh(geo, mat); m.position.set(s * (this.width / 2 - 0.12), 0.72, z * (this.length / 2 - 0.04)); g.add(m); }
+        this.group.add(g); return g;
+      });
+    }
+    this.phase = ((this.phase || 0) + dt) % 0.7;
+    this.lamps.forEach((g, i) => g.visible = side === (i ? 1 : -1) && this.phase < 0.4);
+  }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
     const far = dist > (this.paint ? 130 : 70);
