@@ -45,7 +45,7 @@ export const CARS = [
   car('McLaren 720S', 'mclaren_720s', [4.54, 1.93, 1.20], [-0.15, 0.15], [341, 10.4, .92, 19, 3.5], 28000, { exhaustY: 0.75 }),
   car('Dodge Challenger Hellcat', 'dodge_hellcat', [5.02, 1.93, 1.46], T, [318, 8.0, .56, 13, 4], 9500),
   car('Toyota GT86', 'toyota_gt86', [4.24, 1.78, 1.29], [-0.55, 0.55], [260, 7.2, .84, 15, 3.5], 0, { heavy: true, frontWheels: null, rotationY: Math.PI, wheels: /(?!)/, paint: /^body/, tail: /^red/, credit: '"Toyota GT86 3D Model (Free)" by Mpgs.studio3DModels (CC BY 4.0)' }),
-  car('Peugeot 206', 'peugeot_206', [3.83, 1.65, 1.43], [0.45], [210, 5.8, .72, 12, 3], 0, { heavy: true, frontWheels: null, rotationY: Math.PI, wheels: /^wheel/i, paint: /kebulo|remapelegy?bod/, tail: /(?!)/, credit: '"Peugeot 206" by Alvier (CC BY 4.0)' }),
+  car('Peugeot 206', 'peugeot_206', [3.83, 1.65, 1.43], [0.45], [210, 5.8, .72, 12, 3], 0, { heavy: true, frontWheels: null, rotationY: Math.PI, wheels: /^wheel/i, paint: /kebulo|remapelegy?bod/, tail: /^Material\.006$/, credit: '"Peugeot 206" by Alvier (CC BY 4.0)' }),
   car('McLaren P1', 'mclaren_p1', [4.59, 1.95, 1.19], [-0.15, 0.15], [350, 10.8, .92, 19, 3.8], 0, { heavy: true, frontWheels: null, rotationY: Math.PI, wheels: /^WHEEL_/, paint: /^Carpaint$/, tail: /^Taillights$/, credit: '"Mclaren P1" by vecarz (CC BY 4.0)' }),
 ];
 // Only cars with a real 3D model appear in the garage and shop.
@@ -57,6 +57,6 @@ export const LANE = 3.6;
 export const LANES = [-5.4, -1.8, 1.8, 5.4];
 export const QUALITY = {
   Low:    { dpr: 1,    shadow: 0,    reflect: false, bloom: false, blur: false, msaa: 0, trees: 0.3 },
-  Medium: { dpr: 1.25, shadow: 1024, reflect: false, bloom: true,  blur: true,  msaa: 0, trees: 0.6 },
+  Medium: { dpr: 1.15, shadow: 1024, reflect: false, bloom: true,  blur: false, msaa: 0, trees: 0.6 },
   High:   { dpr: 1.6,  shadow: 1536, reflect: true,  bloom: true,  blur: true,  msaa: 2, trees: 1 },
 };

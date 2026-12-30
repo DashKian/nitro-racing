@@ -73,21 +73,21 @@ function peak(radius, height, snowLine, seed, segs) {
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
 }
 
-// environment map for paint, glass and water, built from the sky of one weather look
-export function makeEnv(renderer, look, sky) {
+// environment map for paint, glass and water, built from the sky of one weather look (pm is reused)
+export function makeEnv(renderer, look, sky, pm = new THREE.PMREMGenerator(renderer), own = true) {
   const m = skyMesh();
   m.material.uniforms.day.value = look.day;
   m.material.uniforms.tint.value.copy(look.sky);
   const envScene = new THREE.Scene(); envScene.add(m);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(1500, 24), new THREE.MeshBasicMaterial({ color: look.fog.clone().multiplyScalar(0.45) }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -20; envScene.add(floor);
-  const pm = new THREE.PMREMGenerator(renderer);
   const tex = pm.fromScene(envScene, 0, 1, 2000).texture;
-  pm.dispose(); m.geometry.dispose(); m.material.dispose(); floor.geometry.dispose(); floor.material.dispose();
+  if (own) pm.dispose();
+  m.geometry.dispose(); m.material.dispose(); floor.geometry.dispose(); floor.material.dispose();
   return tex;
 }
 
-export function buildSky(scene, renderer, looks = []) {
+export async function buildSky(scene, renderer, looks = [], tick) {
   scene.fog = new THREE.FogExp2(0x9a7480, 0.00125);
   const sky = skyMesh(); sky.renderOrder = -1; scene.add(sky);
 
@@ -108,7 +108,12 @@ export function buildSky(scene, renderer, looks = []) {
   sun.position.add(sun.target.position);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 4;
   scene.add(sun, sun.target);
-  const envs = looks.map(l => makeEnv(renderer, l, sky));
+  const pm = new THREE.PMREMGenerator(renderer), envs = [];
+  for (let i = 0; i < looks.length; i++) {
+    envs.push(makeEnv(renderer, looks[i], sky, pm, false));
+    if (tick) await tick(i, looks.length);
+  }
+  pm.dispose();
   scene.environment = envs[0] || null;
   return { sky, sun, envs };
 }

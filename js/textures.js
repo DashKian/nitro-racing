@@ -49,38 +49,73 @@ export const ROAD_W = 16.4, ROAD_TILE = 24;
 // wetness in 0..1, tiling along v
 const wetAt = (u, v) => THREE.MathUtils.smoothstep(fbm(u * 4, v * 5, 4, 4, 5), 0.5, 0.62);
 
-export function roadTextures() {
-  const W = 512, H = 1024;
-  const height = new Float32Array(W * H), crack = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const u = x / W, v = y / H;
-    const r = Math.abs(fbm(u * 6 + fbm(u * 12, v * 24, 2, 12, 24), v * 12, 4, 6, 12) - 0.47);
-    const mask = noise(u * 4, v * 6, 4, 6) > 0.62 ? 1 : 0;
-    const cr = mask * Math.max(0, 1 - r * 150);
-    crack[y * W + x] = cr;
-    height[y * W + x] = noise(u * 256, v * 512, 256, 512) * 0.5 - cr * 0.8;
+// Same as canvasTex, but gives the browser a frame between row bands, so the loading bar keeps moving.
+async function canvasTexAsync(w, h, pixel, srgb, tick, band = 128) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h);
+  for (let y0 = 0; y0 < h; y0 += band) {
+    for (let y = y0, y1 = Math.min(h, y0 + band); y < y1; y++) for (let x = 0; x < w; x++) {
+      const [r, gg, b] = pixel(x, y), i = (y * w + x) * 4;
+      img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 255;
+    }
+    if (tick) await tick();
   }
-  const albedo = oneWay => canvasTex(W, H, (x, y) => {
-    const u = x / W, v = y / H, m = (u - 0.5) * ROAD_W, i = y * W + x;
-    const grain = noise(u * 256, v * 512, 256, 512) * 34 + fbm(u * 8, v * 16, 3, 8, 16) * 28;
-    const track = [-6.3, -4.5, -2.7, -0.9, 0.9, 2.7, 4.5, 6.3].some(t => Math.abs(m - t) < 0.28) ? -7 : 0;
-    let c = 36 + grain + track - crack[i] * 24;
-    c *= 1 - 0.1 * wetAt(u, v);
-    let rgb = [c, c, c * 1.04];
-    const wear = 0.65 + 0.35 * noise(u * 128, v * 256, 128, 256);
-    const paint = col => rgb = rgb.map((k, n) => k + (col[n] - k) * wear);
-    const dash = (y % (H / 2)) < H / 5;
-    if (Math.abs(Math.abs(m) - 7.2) < 0.08) paint([205, 205, 195]);
-    if (dash && Math.abs(Math.abs(m) - 3.6) < 0.075) paint([205, 205, 195]);
-    if (oneWay) { if (dash && Math.abs(m) < 0.075) paint([205, 205, 195]); }
-    else if (Math.abs(Math.abs(m) - 0.16) < 0.07) paint([214, 160, 30]);
-    return rgb;
-  }, true);
-  const rough = canvasTex(W, H, (x, y) => {
-    const r = 255 * (0.88 - 0.82 * wetAt(x / W, y / H)); // three reads G
-    return [r, r, r];
-  });
-  return { one: albedo(true), two: albedo(false), normal: normalFrom(height, W, H, 1.6), rough };
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Road maps are the slowest startup step (1.5 million pixels of noise), so this is split in bands.
+export async function roadTextures(tick) {
+  const W = 512, H = 1024, B = 32;
+  const height = new Float32Array(W * H), crack = new Float32Array(W * H), wet = new Float32Array(W * H);
+  for (let y0 = 0; y0 < H; y0 += B) {
+    for (let y = y0, y1 = Math.min(H, y0 + B); y < y1; y++) for (let x = 0; x < W; x++) {
+      const u = x / W, v = y / H, i = y * W + x;
+      const r = Math.abs(fbm(u * 6 + fbm(u * 12, v * 24, 2, 12, 24), v * 12, 4, 6, 12) - 0.47);
+      const mask = noise(u * 4, v * 6, 4, 6) > 0.62 ? 1 : 0;
+      const cr = mask * Math.max(0, 1 - r * 150);
+      crack[i] = cr;
+      height[i] = noise(u * 256, v * 512, 256, 512) * 0.5 - cr * 0.8;
+      wet[i] = wetAt(u, v);
+    }
+    if (tick) await tick();
+  }
+  // one-way and two-way road differ only in the painted lines, so both are drawn in one pass
+  const ca = document.createElement('canvas'), cb = document.createElement('canvas');
+  ca.width = cb.width = W; ca.height = cb.height = H;
+  const ga = ca.getContext('2d'), gb = cb.getContext('2d'), ia = ga.createImageData(W, H), ib = gb.createImageData(W, H);
+  for (let y0 = 0; y0 < H; y0 += B) {
+    for (let y = y0, y1 = Math.min(H, y0 + B); y < y1; y++) for (let x = 0; x < W; x++) {
+      const u = x / W, v = y / H, m = (u - 0.5) * ROAD_W, i = y * W + x;
+      const grain = noise(u * 256, v * 512, 256, 512) * 34 + fbm(u * 8, v * 16, 3, 8, 16) * 28;
+      const track = [-6.3, -4.5, -2.7, -0.9, 0.9, 2.7, 4.5, 6.3].some(t => Math.abs(m - t) < 0.28) ? -7 : 0;
+      let c = 36 + grain + track - crack[i] * 24;
+      c *= 1 - 0.1 * wet[i];
+      const wear = 0.65 + 0.35 * noise(u * 128, v * 256, 128, 256);
+      const dash = (y % (H / 2)) < H / 5;
+      const edge = Math.abs(Math.abs(m) - 7.2) < 0.08, mid = dash && Math.abs(Math.abs(m) - 3.6) < 0.075;
+      const center = dash && Math.abs(m) < 0.075, yellow = !(edge || mid) && Math.abs(Math.abs(m) - 0.16) < 0.07;
+      const paint = (img, col) => {
+        const j = i * 4;
+        for (let n = 0; n < 3; n++) { const base = n === 2 ? c * 1.04 : c; img.data[j + n] = col ? base + (col[n] - base) * wear : base; }
+        img.data[j + 3] = 255;
+      };
+      paint(ia, edge || mid ? [205, 205, 195] : yellow ? [214, 160, 30] : null);
+      paint(ib, edge || mid || center ? [205, 205, 195] : null);
+    }
+    if (tick) await tick();
+  }
+  ga.putImageData(ia, 0, 0); gb.putImageData(ib, 0, 0);
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const one = tex(ca), two = tex(cb);
+  const rough = await canvasTexAsync(W, H, (x, y) => { const r = 255 * (0.88 - 0.82 * wet[y * W + x]); return [r, r, r]; }, false, tick, 128);
+  const normal = normalFrom(height, W, H, 1.6);
+  if (tick) await tick();
+  return { one, two, normal, rough };
 }
 
 export function rockTextures(base, scale = 6) {

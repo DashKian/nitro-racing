@@ -84,9 +84,11 @@ body,button{font-family:Saira,system-ui,sans-serif}
 #menu[data-s=settings] .opts button{height:40px;font-size:11px;letter-spacing:.4px}
 
 /* load screen */
-#load{position:fixed;inset:0;z-index:20;display:grid;place-content:center;gap:14px;text-align:center;background:linear-gradient(115deg,#05070d 40%,#2a1410 50%,#05070d 60%) 0 0/300% 100%;animation:sweep 2.4s linear infinite;transition:opacity .6s;font-family:Saira,system-ui,sans-serif}
-#load b{font:italic 800 46px Saira,sans-serif}#load small{font-size:12px;letter-spacing:2px;opacity:.75}#load .track{width:320px;height:4px;background:#ffffff22}#load .fill{height:100%;width:0;background:var(--hot);box-shadow:0 0 14px var(--hot)}
-@keyframes sweep{to{background-position:-300% 0}}
+#load{position:fixed;inset:0;z-index:20;display:grid;place-content:center;gap:14px;text-align:center;background:#05070d;overflow:hidden;transition:opacity .6s;font-family:Saira,system-ui,sans-serif}
+#load::before{content:"";position:absolute;inset:-60%;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,120,50,.2) 50%,transparent 62%);animation:sweep 2.4s linear infinite;will-change:transform}
+#load>*{position:relative}
+#load b{font:italic 800 46px Saira,sans-serif}#load small{font-size:12px;letter-spacing:2px;opacity:.75}#load .track{width:320px;height:4px;background:#ffffff22}#load .fill{height:100%;width:0;background:var(--hot);box-shadow:0 0 14px var(--hot);transition:width .25s}
+@keyframes sweep{from{transform:translateX(-35%)}to{transform:translateX(35%)}}
 @keyframes slide{from{opacity:0;transform:translateX(30px)}}
 
 /* ================= RACE EFFECTS ================= */

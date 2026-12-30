@@ -16,7 +16,7 @@ export class LightRig {
   constructor(scene) {
     const map = dotTexture(), plane = new THREE.PlaneGeometry(1, 1);
     const mat = (r, g, b) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(r, g, b), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.mats = { head: mat(1.5, 1.4, 1.15), tail: mat(0.9, 0.03, 0.02), brake: mat(2, 0.06, 0.03), headGlow: mat(0.5, 0.45, 0.34), tailGlow: mat(0.45, 0.01, 0.005), pool: mat(0.2, 0.18, 0.13) };
+    this.mats = { head: mat(1.4, 1.3, 1.05), tail: mat(0.9, 0.03, 0.02), brake: mat(2, 0.06, 0.03), headGlow: mat(0.42, 0.38, 0.28), tailGlow: mat(0.4, 0.01, 0.005), pool: mat(0.16, 0.145, 0.105) };
     this.mesh = {};
     for (const k of KINDS) {
       const m = this.mesh[k] = new THREE.InstancedMesh(plane, this.mats[k], MAX);
@@ -25,9 +25,11 @@ export class LightRig {
     this.o = new THREE.Object3D(); this.m = new THREE.Matrix4();
   }
   update(cars, night) {
-    const n = Object.fromEntries(KINDS.map(k => [k, 0])), o = this.o;
-    this.mats.head.opacity = 0.25 + night * 0.75; this.mats.tail.opacity = 0.45 + night * 0.55;
-    this.mats.headGlow.opacity = this.mats.tailGlow.opacity = this.mats.pool.opacity = night;
+    const n = Object.fromEntries(KINDS.map(k => [k, 0])), o = this.o, lamp = night > 0.05;
+    this.mats.head.opacity = lamp ? 0.4 + night * 0.6 : 0;      // headlights are off in bright daylight
+    this.mats.tail.opacity = 0.5 + night * 0.5;
+    this.mats.headGlow.opacity = night * 0.85;
+    this.mats.tailGlow.opacity = this.mats.pool.opacity = night;
     for (const car of cars) {
       const g = car.group;
       if (!car.spots || !g.parent || !g.visible) continue;
@@ -38,9 +40,16 @@ export class LightRig {
         this.mesh[kind].setMatrixAt(n[kind]++, this.m.multiplyMatrices(g.matrixWorld, o.matrix));
       };
       const { front, rear } = car.spots;
-      for (const s of front) { put('head', s.x, s.y, s.z - 0.012, .34, .15, 0, Math.PI); if (night > 0.05) put('headGlow', s.x, s.y, s.z - 0.04, .75, .5, 0, Math.PI); }
-      for (const s of rear) { put(car.braking ? 'brake' : 'tail', s.x, s.y, s.z + 0.012, .34, .12, 0, 0); if (night > 0.05) put('tailGlow', s.x, s.y, s.z + 0.04, .6, .38, 0, 0); }
-      if (!car.paint && night > 0.05) put('pool', 0, .05, -car.length / 2 - 5, car.width * 1.7, 9, -Math.PI / 2, 0);
+      if (lamp) for (const s of front) {
+        put('head', s.x, s.y, s.z - 0.015, .3, .13, 0, Math.PI);
+        put('headGlow', s.x, s.y, s.z - 0.05, .58, .32, 0, Math.PI);
+      }
+      // a model that already has glowing tail-lamp glass only needs the extra quads on its far, simplified copy
+      if (car.lodFar || !car.tailReal) for (const s of rear) {
+        put(car.braking ? 'brake' : 'tail', s.x, s.y, s.z + 0.018, .32, .13, 0, 0);
+        if (lamp) put('tailGlow', s.x, s.y, s.z + 0.05, .5, .26, 0, 0);
+      }
+      if (!car.paint && lamp) put('pool', 0, .05, -car.length / 2 - 4.5, car.width * 1.4, 7, -Math.PI / 2, 0);
     }
     for (const k of KINDS) { this.mesh[k].count = n[k]; this.mesh[k].instanceMatrix.needsUpdate = true; }
   }
@@ -50,16 +59,17 @@ const spotCache = new Map(), ray = new THREE.Raycaster();
 function lightSpots(model, key, length, width, height) {
   if (spotCache.has(key)) return spotCache.get(key);
   model.updateMatrixWorld(true);
-  const find = dir => [-1, 1].map(side => {
-    const x = side * (width / 2 - 0.36);
-    for (const y of [height * 0.48, height * 0.42, height * 0.55, height * 0.34]) {
+  const find = (dir, hf) => [-1, 1].map(side => {
+    const x = side * (width / 2 - 0.34);
+    for (const k of [0, 0.06, -0.06, 0.12, -0.12]) {
+      const y = height * (hf + k);
       ray.set(new THREE.Vector3(x, y, dir * (length / 2 + 1)), new THREE.Vector3(0, 0, -dir));
       const hit = ray.intersectObject(model, true)[0];
       if (hit && hit.distance < 1.9) return { x, y, z: hit.point.z };
     }
-    return { x, y: height * 0.48, z: dir * (length / 2 - 0.1) };
+    return { x, y: height * hf, z: dir * (length / 2 - 0.1) };
   });
-  const spots = { front: find(-1), rear: find(1) };
+  const spots = { front: find(-1, 0.5), rear: find(1, 0.58) };
   spotCache.set(key, spots); return spots;
 }
 
@@ -278,6 +288,7 @@ function placeholder([L, W, H], paint, detailed, name) {
 
 function prepareModel(src, cfg, paint) {
   const root = new THREE.Group(), model = cloneSkinned(src);   // plain clone() leaves skinned meshes on the old skeleton
+  const tailMats = [];
   model.rotation.y = cfg.rotationY;
   root.add(model);
   let box = new THREE.Box3().setFromObject(root);
@@ -298,7 +309,7 @@ function prepareModel(src, cfg, paint) {
           if (paint) { paint.map = m.map; paint.normalMap = m.normalMap; paint.needsUpdate = true; return paint; }
           const p = paintMat(m.color); p.map = m.map; p.normalMap = m.normalMap; return p;
         }
-        if (cfg.tail.test(m.name)) { const t = m.clone(); t.emissive = new THREE.Color(0xff1508); t.emissiveIntensity = 2.4; return t; }
+        if (cfg.tail.test(m.name)) { const t = m.clone(); t.emissive = new THREE.Color(0xff1508); t.emissiveIntensity = 2.6; tailMats.push(t); return t; }
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
@@ -319,23 +330,26 @@ function prepareModel(src, cfg, paint) {
   }
   if (!wheels.length && cfg.spin !== false) {
     const made = spinWheels(root, cfg);
-    if (made) return { obj: root, ...made };
+    if (made) return { obj: root, ...made, tailMats };
   }
-  return { obj: root, wheels, front };
+  return { obj: root, wheels, front, tailMats };
 }
 
 let TRAFFIC_LIST;
 const trafficList = () => TRAFFIC_LIST ||= CARS.filter(x => /(gt86|peugeot_206|cls63|bmw_m5_cs|g63)\.glb$/.test(x.file));
 const trafficCfg = (real, suffix) => ({ ...real, file: real.file.replace('models/', 'models/traffic/').replace('.glb', `${suffix}.glb`), wheels: /(?!)/, frontWheels: null });
 const tints = {};
-// load all traffic models up front, so no box-shaped stand-ins show up on the road
-export const preloadTraffic = () => Promise.all(trafficList().flatMap(real => ['', '_far'].map(suffix => {
-  const c = trafficCfg(real, suffix); return load(c.file, c);
-})));
+// load all traffic models up front, one at a time, so no box-shaped stand-ins show up on the road
+// and the loading bar can still move between files
+export const preloadTraffic = async (tick) => {
+  const list = trafficList().flatMap(real => ['', '_far'].map(suffix => trafficCfg(real, suffix)));
+  for (let i = 0; i < list.length; i++) { await load(list[i].file, list[i]); if (tick) await tick(i, list.length); }
+};
+export const preloadCar = async cfg => { await load(cfg.file, cfg); if (cfg.lodFile) await load(cfg.lodFile, cfg); };
 export class Car {
   constructor(id, { player = false, color = 0 } = {}) {
     const cfg = CARS[id], a = assets();
-    Object.assign(this, { id, cfg, length: cfg.size[0], width: cfg.size[1] });
+    Object.assign(this, { id, cfg, length: cfg.size[0], width: cfg.size[1], height: cfg.size[2], tailMats: [], tailReal: false });
     this.paint = player ? paintMat(PAINTS[color]) : null;
     this.group = new THREE.Group();
     this.group.rotation.order = 'YXZ';
@@ -361,7 +375,7 @@ export class Car {
     if (!player) {   // traffic: light copies of a real model (near and far), in a random colour
       const real = trafficList()[id % trafficList().length];
       const c = Math.floor(Math.random() * PAINTS.length);
-      this.length = real.size[0]; this.width = real.size[1];
+      this.length = real.size[0]; this.width = real.size[1]; this.height = real.size[2];
       blob.scale.set(this.width / cfg.size[1], this.length / cfg.size[0], 1);
       for (const [lod, suffix] of [[this.lod0, ''], [this.lod1, '_far']]) {
         const light = trafficCfg(real, suffix);
@@ -370,9 +384,12 @@ export class Car {
           const tint = tints[`${light.file}-${c}`] ||= paintMat(PAINTS[c]);
           const m = prepareModel(src, { ...light, spin: !suffix }, tint);
           m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
-          if (lod === this.lod0) this.spots = lightSpots(m.obj, light.file, real.size[0], real.size[1], real.size[2]);
+          if (lod === this.lod0) {
+            this.spots = lightSpots(m.obj, light.file, real.size[0], real.size[1], real.size[2]);
+            this.tailMats = m.tailMats; this.tailReal = m.tailMats.length > 0;
+          }
           lod.clear(); lod.add(m.obj);
-          if (lod === this.lod0) { this.wheels = m.wheels; this.front = []; }
+          if (lod === this.lod0) { this.wheels = m.wheels; this.front = m.front; }
           m.obj.traverse(o => { if (o.isMesh) o.castShadow = false; });
         });
       }
@@ -380,6 +397,7 @@ export class Car {
       if (!src) return;
       const m = prepareModel(src, cfg, this.paint);
       this.spots = lightSpots(m.obj, cfg.file, ...cfg.size);
+      this.tailMats = m.tailMats; this.tailReal = m.tailMats.length > 0;
       this.lod0.clear(); this.lod0.add(m.obj);
       this.wheels = m.wheels; this.front = m.front;
     });
@@ -393,18 +411,29 @@ export class Car {
   blink(side, dt) {
     if (!side && !this.lamps) return;
     if (!this.lamps) {
-      const geo = shared.blinkGeo ||= new THREE.BoxGeometry(0.2, 0.12, 0.08);
+      const geo = shared.blinkGeo ||= new THREE.BoxGeometry(0.15, 0.09, 0.07);
       const mat = shared.blinkMat ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, 0.1) });
-      this.lamps = [-1, 1].map(s => {
+      const end = dir => [-1, 1].map(s => ({ x: s * (this.width / 2 - 0.32), y: (this.height || 1.4) * 0.56, z: dir * (this.length / 2 - 0.06) }));
+      const sp = this.spots || { front: end(-1), rear: end(1) };
+      this.lamps = [-1, 1].map((s, i) => {
         const g = new THREE.Group();
-        for (const z of [-1, 1]) { const m = new THREE.Mesh(geo, mat); m.position.set(s * (this.width / 2 - 0.12), 0.72, z * (this.length / 2 - 0.04)); g.add(m); }
+        for (const list of [sp.front, sp.rear]) {
+          const p = list[i]; if (!p) continue;
+          const m = new THREE.Mesh(geo, mat); m.position.set(p.x + s * 0.16, p.y - 0.03, p.z + Math.sign(p.z) * 0.025); g.add(m);
+        }
         this.group.add(g); return g;
       });
     }
     this.phase = ((this.phase || 0) + dt) % 0.7;
     this.lamps.forEach((g, i) => g.visible = side === (i ? 1 : -1) && this.phase < 0.4);
   }
-  brake(on) { this.braking = on; }
+  // brake lights: real lamp glass gets brighter; simple/far cars use the extra quad in LightRig
+  brake(on) {
+    on = !!on;
+    if (on === this.braking) return;
+    this.braking = on;
+    for (const m of this.tailMats) m.emissiveIntensity = on ? 5.5 : 2.6;
+  }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
     const edge = this.paint ? 130 : 52, far = dist > edge + (this.lodFar ? 5 : -5);   // small hysteresis stops LOD flicker

@@ -15,6 +15,7 @@ export const roadYaw = (s, ps) => -Math.atan(dcx(s) - dcx(ps));
 const STEP = 3, ROWS = 220, BACK = 10;
 
 // A ribbon along the road. profile(s, j) -> [x offset, y, u]
+// profile() uses noise and is slow, so its result is cached per row and only new rows are computed.
 class Strip {
   constructor(scene, cols, profile, material, vTile, { normals = true, colors = null, flip = false } = {}) {
     Object.assign(this, { cols, profile, vTile, normals, colors, row0: null });
@@ -31,30 +32,49 @@ class Strip {
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    this.cache = new Float32Array(n * 3);        // x, y, u for every cached vertex
     scene.add(this.mesh);
   }
+  fillRows(startRow, at, count) {
+    const { cols, profile, colors, cache } = this, col = colors ? this.mesh.geometry.attributes.color : null;
+    for (let r = 0; r < count; r++) {
+      const s = (startRow + r) * STEP, base = at + r;
+      for (let j = 0; j < cols; j++) {
+        const [x, y, u] = profile(s, j), k = (base * cols + j) * 3;
+        cache[k] = x; cache[k + 1] = y; cache[k + 2] = u;
+        if (col) {
+          const c = colors(s, j, y);
+          if (Array.isArray(c)) col.array.set(c, k); else col.array[k] = col.array[k + 1] = col.array[k + 2] = c;
+        }
+      }
+    }
+  }
   update(ps) {
-    const g = this.mesh.geometry, p = g.attributes.position, uv = g.attributes.uv, col = g.attributes.color;
-    const row0 = Math.floor(ps / STEP) - BACK, dirty = row0 !== this.row0;
-    const vBase = Math.floor(ps / this.vTile) * this.vTile;
+    const cols3 = this.cols * 3, row0 = Math.floor(ps / STEP) - BACK;
+    const g = this.mesh.geometry, p = g.attributes.position, uv = g.attributes.uv, col = this.colors ? g.attributes.color : null;
+    let dirty = false;
+    if (this.row0 === null || row0 < this.row0 || row0 >= this.row0 + ROWS) {
+      this.fillRows(row0, 0, ROWS); this.row0 = row0; dirty = true;
+    } else if (row0 !== this.row0) {
+      const d = row0 - this.row0, keep = ROWS - d;
+      this.cache.copyWithin(0, d * cols3, ROWS * cols3);
+      if (col) col.array.copyWithin(0, d * cols3, ROWS * cols3);
+      this.fillRows(row0 + keep, keep, d);
+      this.row0 = row0; dirty = true;
+    }
+    const vBase = Math.floor(ps / this.vTile) * this.vTile, pa = p.array, ua = uv.array, cache = this.cache;
     let i = 0;
     for (let r = 0; r < ROWS; r++) {
-      const s = (row0 + r) * STEP, off = roadX(s, ps);
-      for (let j = 0; j < this.cols; j++, i++) {
-        const [x, y, u] = this.profile(s, j);
-        p.setXYZ(i, off + x, y, ps - s);
-        uv.setXY(i, u, (s - vBase) / this.vTile);
-        if (col && dirty && this.colors) {
-          const k = this.colors(s, j, y);
-          if (Array.isArray(k)) col.setXYZ(i, k[0], k[1], k[2]); else col.setXYZ(i, k, k, k);
-        }
+      const s = (row0 + r) * STEP, off = roadX(s, ps), z = ps - s, v = (s - vBase) / this.vTile, b0 = r * cols3;
+      for (let j = 0, b = b0; j < this.cols; j++, i++, b += 3) {
+        pa[i * 3] = off + cache[b]; pa[i * 3 + 1] = cache[b + 1]; pa[i * 3 + 2] = z;
+        ua[i * 2] = cache[b + 2]; ua[i * 2 + 1] = v;
       }
     }
     p.needsUpdate = uv.needsUpdate = true;
     if (dirty) {
       if (col) col.needsUpdate = true;
       if (this.normals) g.computeVertexNormals();
-      this.row0 = row0;
     }
   }
 }
@@ -63,13 +83,23 @@ export class World {
   constructor(scene) {
     this.scene = scene;
     this.hideInReflection = [];
-    const road = TX.roadTextures();
+    this.strips = [];
+  }
+  // Built in steps: each await lets the loading screen keep animating.
+  async build(tick = async () => {}) {
+    const scene = this.scene;
+    const road = await TX.roadTextures(tick);
+    await tick(0.2, 'ROAD');
     this.roadMaps = road;
     this.roadMat = new THREE.MeshStandardMaterial({
       map: road.two, normalMap: road.normal, roughnessMap: road.rough, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.45, 0.45)
     });
-    const rock = TX.rockTextures([150, 122, 104]), ground = TX.rockTextures([105, 92, 60], 10),
-      moss = TX.rockTextures([72, 82, 48], 8), wall = TX.stoneWallTexture();
+    const rock = TX.rockTextures([150, 122, 104]);
+    await tick(0.3, 'ROCK');
+    const ground = TX.rockTextures([105, 92, 60], 10);
+    await tick(0.4, 'GROUND');
+    const moss = TX.rockTextures([72, 82, 48], 8), wall = TX.stoneWallTexture();
+    await tick(0.5, 'WALL');
     const std = (t, extra = {}) => new THREE.MeshStandardMaterial(
       { map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 1, ...extra });
     const rockMat = std(rock, { vertexColors: true }), groundMat = std(ground, { vertexColors: true });
@@ -78,7 +108,6 @@ export class World {
     const bm = s => zoneMix(s, 'bridge'), dm = s => zoneMix(s, 'desert');
     const wallH = s => 1.1 + 0.9 * fbm(s / 90, 3);
 
-    this.strips = [];
     const add = (hide, ...a) => {
       const s = new Strip(scene, ...a); this.strips.push(s);
       if (hide) this.hideInReflection.push(s.mesh);
@@ -134,12 +163,15 @@ export class World {
     add(false, 6, (s, j) => [this.shore(s, j), this.shoreY(s, j), j * 2], mossMat, 30, { flip: true,
       colors: (s) => { const d = dm(s); return [1 + d * 0.9, 1 + d * 0.3, 1 - d * 0.28]; } });
 
-    this.buildWater();
+    await tick(0.72, 'ROAD EDGES');
+    await this.buildWater(tick);
+    await tick(0.88, 'PROPS');
     this.buildProps();
   }
 
-  buildWater() {
+  async buildWater(tick = async () => {}) {
     const n = TX.rockTextures([128, 128, 128], 5).normal;
+    await tick(0.8, 'WATER');
     n.repeat.set(26, 44);
     this.waterMat = new THREE.MeshStandardMaterial({
       color: 0x2f6f8f, roughness: 0.09, metalness: 0.1, normalMap: n, normalScale: new THREE.Vector2(0.16, 0.16)
@@ -199,6 +231,32 @@ export class World {
       g.add(board, post); this.scene.add(g); return g;
     });
     this.tmp = new THREE.Object3D();
+    this.treeCache = new Map();
+  }
+
+  // tree positions only depend on the distance id, so each row is computed once and cached
+  treeRow(id) {
+    let list = this.treeCache.get(id);
+    if (list) return list;
+    list = [];
+    const s = id * 5;
+    if (!inZone(s, 'bridge') && !inZone(s, 'desert')) {
+      for (let t = 0; t < 5; t++) {
+        const r = hash(id * 13 + t), j = 1 + Math.floor(r * 3), f = hash(id * 7 + t * 3);
+        const x = this.shore(s, j) + (this.shore(s, j + 1) - this.shore(s, j)) * f;
+        const y = this.shoreY(s, j) + (this.shoreY(s, j + 1) - this.shoreY(s, j)) * f;
+        const h = 3 + hash(id + t) * 3.5;                       // far shore forest
+        list.push({ x, y: y - 0.6, dz: hash(t + id * 3) * 5, sx: h * 1.1, sy: h, ry: r * 6 });
+      }
+      const ridge = fbm(s / 140, 7);
+      if (ridge < 0.4 && !inZone(s, 'tunnel')) for (let t = 0; t < 3; t++) {
+        const h = 3 + hash(id * 3 + t) * 3;                     // roadside pines where the rock face is low
+        list.push({ x: 14 + t * 6, y: 1 + Math.pow((2.3 + t * 6) / 26, 0.6) * Math.max(0, ridge - 0.28) * 55, dz: hash(id * 5 + t) * 5, sx: h, sy: h, ry: t + id });
+      }
+    }
+    if (this.treeCache.size > 600) this.treeCache.clear();
+    this.treeCache.set(id, list);
+    return list;
   }
 
   put(mesh, i, x, y, z, sx = 1, sy = 1, ry = 0) {
@@ -217,24 +275,9 @@ export class World {
     let n = 0;
     const max = Math.floor(900 * this.treeDensity);
     const base = Math.floor(ps / 5);
-    const bare = s => inZone(s, 'bridge') || inZone(s, 'desert');
     for (let k = -4; k < 110 && n < max; k++) {
       const id = base + k, s = id * 5, off = roadX(s, ps), z = ps - s;
-      if (!bare(s)) {
-        // far shore forest
-        for (let t = 0; t < 5 && n < max; t++) {
-          const r = hash(id * 13 + t), j = 1 + Math.floor(r * 3), f = hash(id * 7 + t * 3);
-          const x = this.shore(s, j) + (this.shore(s, j + 1) - this.shore(s, j)) * f;
-          const y = this.shoreY(s, j) + (this.shoreY(s, j + 1) - this.shoreY(s, j)) * f;
-          const h = 3 + hash(id + t) * 3.5;
-          this.put(this.trees, n++, off + x, y - 0.6, z - hash(t + id * 3) * 5, h * 1.1, h, r * 6);
-        }
-        // roadside pines where the rock face is low
-        if (fbm(s / 140, 7) < 0.4 && !inZone(s, 'tunnel')) for (let t = 0; t < 3 && n < max; t++) {
-          const h = 3 + hash(id * 3 + t) * 3;
-          this.put(this.trees, n++, off + 14 + t * 6, 1 + Math.pow((2.3 + t * 6) / 26, 0.6) * Math.max(0, fbm(s / 140, 7) - 0.28) * 55, z - hash(id * 5 + t) * 5, h, h, t + id);
-        }
-      }
+      for (const t of this.treeRow(id)) { if (n >= max) break; this.put(this.trees, n++, off + t.x, t.y, z - t.dz, t.sx, t.sy, t.ry); }
     }
     this.trees.count = n; this.trees.instanceMatrix.needsUpdate = true;
 

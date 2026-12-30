@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CARS, STARTER, PAINTS, QUALITY } from './config.js';
 import { World, roadX, roadYaw, curvature } from './world.js';
 import { installHeightFog, buildSky } from './sky.js';
-import { Car, preloadTraffic, LightRig } from './cars.js';
+import { Car, preloadTraffic, preloadCar, LightRig } from './cars.js';
 import { Crash } from './crash.js';
 import { Traffic } from './traffic.js';
 import { Effects } from './effects.js';
@@ -22,25 +22,48 @@ if (!data.g63) { data.g63 = true; data.owned = [...new Set([...data.owned, 4])];
 if (!data.m2) { data.m2 = true; data.owned = [...new Set([...data.owned, 0, 2, 5])]; data.car = 0; }
 if (!data.perf) { data.perf = true; data.quality = 'Low'; }
 if (!data.gfx2) { data.gfx2 = true; data.quality = 'High'; }
+if (!data.gfx3) { data.gfx3 = true; data.quality = 'Medium'; }   // Medium is the new default: smooth on phones, High is still in Settings
 if (!data.v3) { data.v3 = true; const ids = CARS.flatMap((c, i) => /gt86|peugeot|mclaren_p1/.test(c.file) ? [i] : []); data.owned = [...new Set([...data.owned, ...ids])]; data.car = ids[0]; }
 if (CARS[data.car]?.hidden !== false) data.car = 0;
 for (const [k, v] of Object.entries({ weather: -1, vibrate: true, slowmo: true, sens: 1, fps: false })) data[k] ??= v;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch { /* ignore */ } };
 
+// ---------- loading screen ----------
+const loadEl = $('load');
+const nextPaint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+const setLoad = (p, label) => {
+  if (!loadEl?.isConnected) return;
+  loadEl.querySelector('.fill').style.width = p + '%';
+  loadEl.querySelector('small').textContent = label || Math.round(p) + '%';
+};
+const step = async (p, label) => { setLoad(p, label); await nextPaint(); };
+function loaded() {
+  if (!loadEl.isConnected || loadEl.style.opacity === '0') return;
+  setLoad(100, '100%');
+  loadEl.style.opacity = 0; setTimeout(() => loadEl.remove(), 700);
+}
+
 // ---------- renderer / scene ----------
+await nextPaint();                 // let the loading screen paint and animate before the slow setup
 installHeightFog();
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;     // shadows are refreshed every second frame below
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4000);
-const { sun, sky, envs } = buildSky(scene, renderer, LOOKS);
+await step(3, 'LIGHTING');
+const { sun, sky, envs } = await buildSky(scene, renderer, LOOKS, (i, n) => step(4 + (i + 1) / n * 12, `LIGHTING ${i + 1}/${n}`));
 const weather = new Weather(scene, renderer, sun, sky);
+await step(17, 'BUILDING WORLD');
 const world = new World(scene);
+await world.build((f, label) => step(17 + f * 43, label || 'BUILDING WORLD'));
 const traffic = new Traffic(scene);
 const lights = new LightRig(scene);
+await step(61, 'SCENERY');
 const scenery = new Scenery(scene);
+await step(66, 'ENGINE');
 const effects = new Effects(renderer, scene, camera, world.roadMat);
 const sound = new Sound();
 sound.setMuted(data.muted);
@@ -53,6 +76,7 @@ function applyQuality() {
   if (q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   world.treeDensity = q.trees;
   scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
+  renderer.shadowMap.needsUpdate = true;
   resize();
 }
 function resize() {
@@ -148,7 +172,7 @@ function honk(on) {
   $('bHorn').classList.toggle('on', on);
   if (on === honking) return;
   honking = on; sound.horn(on);
-  if (on) { traffic.signal(S.s, S.x); signalWait = 1; }
+  if (on) { traffic.signal(S.s, S.x, S.v); signalWait = 1; }
 }
 $('bHorn').addEventListener('pointerdown', e => { e.preventDefault(); honk(true); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) $('bHorn').addEventListener(ev, () => honk(false));
@@ -410,43 +434,39 @@ $('pauseBtn').onclick = pause;
 $('camBtn').onclick = () => { data.cam = ((data.cam || 0) + 1) % 3; save(); };
 $('garageBtn').onclick = () => { browse = data.car; newRun(); refreshMenu(); show('menu'); };
 
-window.game = { scene, sound, pick: i => { browse = i; refreshMenu(); }, data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
-import('./ui.js');
 
-// ---------- loop ----------
-const loadEl = $('load');
-function loaded() {
-  if (!loadEl.isConnected || loadEl.style.opacity === '0') return;
-  loadEl.querySelector('.fill').style.width = '100%'; loadEl.querySelector('small').textContent = '100%';
-  loadEl.style.opacity = 0; setTimeout(() => loadEl.remove(), 700);
-}
-THREE.DefaultLoadingManager.onProgress = (url, done, total) => {
-  const p = Math.round(done / total * 100);
-  loadEl.querySelector('.fill').style.width = p + '%'; loadEl.querySelector('small').textContent = p + '%';
-};
-THREE.DefaultLoadingManager.onLoad = loaded;
-setTimeout(loaded, 20000);   // never stay stuck on a slow or broken download
+// ---------- first load ----------
+setTimeout(loaded, 45000);   // never stay stuck on a slow or broken download
 for (const t of [...Object.values(world.roadMaps), world.roadMat.normalMap]) if (t?.isTexture) t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-preloadTraffic().then(() => renderer.compile(scene, camera));
+await preloadTraffic((i, n) => step(67 + (i + 1) / n * 20, `CARS ${i + 1}/${n}`));
+await step(88, 'YOUR CAR');
+if (CARS[data.car]) await preloadCar(CARS[data.car]);
 setCar(data.car);
 newRun();
 refreshMenu();
 applyQuality();
 show('menu');
+await step(92, 'STARTING ENGINE');
+// compile the shaders while the loading screen is still up (never blocks forever)
+await Promise.race([renderer.compileAsync?.(scene, camera) ?? Promise.resolve(), new Promise(r => setTimeout(r, 7000))]).catch(() => {});
+window.game = { scene, sound, pick: i => { browse = i; refreshMenu(); }, data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
+await import('./ui.js');
+loaded();
 
 const camPos = new THREE.Vector3(0, 3, 8), look = new THREE.Vector3();
 const arc = $('arc'), nitroFill = document.querySelector('#nitroBar i');
 let last = performance.now();
 // lower the render resolution when the phone can't keep up, raise it again when it can
-let fpsT = 0, fpsN = 0, prevNow = 0;
+let fpsT = 0, fpsN = 0, prevNow = 0, shadowFrame = 0;
 function autoResolution(now) {
   const d = (now - prevNow) / 1000; prevNow = now;
   if (state !== 'play' || d > 0.25) return;
   fpsT += d; fpsN++;
-  if (fpsT < 2) return;
+  if (fpsT < 1.5) return;
   const fps = fpsN / fpsT, s = effects.scale;
   $('fps').textContent = data.fps ? `${Math.round(fps)} FPS · ${Math.round(s * 100)}%` : '';
-  effects.setScale(clamp(fps < 48 ? s - 0.1 : fps > 57 ? s + 0.05 : s, 0.6, 1), innerWidth, innerHeight);
+  // drop resolution and heavy post effects until the phone holds a steady frame rate
+  effects.setScale(clamp(fps < 48 ? s - 0.08 : fps > 57 ? s + 0.04 : s, 0.5, 1), innerWidth, innerHeight);
   fpsT = fpsN = 0;
 }
 const dayWater = new THREE.Color(0x2f6f8f);
@@ -480,7 +500,7 @@ function frame(now) {
   weather.fixed = data.weather;
   const change = weather.update(real, racing ? S.s : 0, state === 'play' ? S.v : 0);
   if (change && state === 'play') popup(change);
-  if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x); signalWait = 1; }   // keep asking while held
+  if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x, S.v); signalWait = 1; }   // keep asking while held
   beam.visible = racing && (honking || weather.lamps > 0.05);
   beam.material.opacity = honking ? 0.75 : weather.lamps * 0.42;
   beam.scale.y = honking ? 1.35 : 1;
@@ -551,6 +571,8 @@ function frame(now) {
   }
   if (popupTimer > 0 && (popupTimer -= real) <= 0) $('popup').textContent = '';
 
+  // shadows are refreshed every other frame (and not in the menu)
+  renderer.shadowMap.needsUpdate = state !== 'menu' && QUALITY[data.quality].shadow > 0 && (shadowFrame++ & 1) === 0;
   lights.update([player, ...traffic.list.map(v => v.car)], racing ? weather.lamps : 0);
   effects.render(world.hideInReflection, state === 'play' ? kmh : 0, input.nitro, weather.wet);
 }

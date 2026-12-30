@@ -57,9 +57,16 @@ export class Effects {
     };
   }
 
+  // Heavy post effects switch off as the resolution drops, so weak phones stay smooth.
+  applyPasses() {
+    if (this.blur) this.blur.enabled = this.scale >= 0.72;
+    if (this.bloomPass) this.bloomPass.enabled = this.scale >= 0.56;
+  }
+
   setScale(s, w, h) {
     if (Math.abs(s - this.scale) < 0.001) return;
     this.scale = s;
+    this.applyPasses();
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.dpr) * s);
     r.setSize(w, h, false);
@@ -82,6 +89,7 @@ export class Effects {
     const c = this.composer = new EffectComposer(r, rt);
     c.setPixelRatio(1);            // rt is already in device pixels
     c.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = null;
     if (q.bloom) {
       const bloom = new UnrealBloomPass(new THREE.Vector2(size.x >> 1, size.y >> 1), 0.55, 0.5, 1.15);
       const hp = bloom.materialHighPassFilter;
@@ -89,10 +97,12 @@ export class Effects {
       const set = bloom.setSize.bind(bloom);
       bloom.setSize = (x, y) => set(x >> 1, y >> 1);   // half resolution
       c.addPass(bloom);
+      this.bloomPass = bloom;
     }
     this.blur = q.blur ? new ShaderPass(BlurShader) : null;
     if (this.blur) c.addPass(this.blur);
     c.addPass(new OutputPass());
+    this.applyPasses();
   }
 
   renderReflection(hide) {
