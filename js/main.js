@@ -188,7 +188,7 @@ function newRun() {
 }
 function show(name) {
   state = name;
-  if (name !== 'play') { honk(false); for (const k in held) { held[k] = false; $(k).classList.remove('on'); } }
+  if (name !== 'play') { honk(false); for (const k in held) { held[k] = false; $(k).classList.remove('on'); } document.body.classList.remove('draft'); }
   $('menu').classList.toggle('hidden', name !== 'menu');
   $('hud').classList.toggle('hidden', name !== 'play' && name !== 'crash');
   $('over').classList.toggle('hidden', name !== 'over' && name !== 'pause');
@@ -273,6 +273,21 @@ function rules(dt) {
   $('timer').textContent = text;
 }
 
+// slipstream: sitting close behind a car fills the nitro tank
+let draftMsg = 0;
+function slipstream(dt) {
+  let on = false;
+  for (const v of traffic.list) {
+    const gap = v.s - S.s;
+    if (v.dir > 0 && !v.hit && gap > 2 && gap < Math.max(18, S.v * 0.9) && Math.abs(v.x - S.x) < 2.3) { on = true; break; }
+  }
+  if (on) {
+    S.nitro = Math.min(S.st.nitro, S.nitro + 0.45 * dt);
+    if ((draftMsg -= dt) <= 0) { draftMsg = 5; popup('SLIPSTREAM'); }
+  }
+  document.body.classList.toggle('draft', on);
+}
+
 function collisions() {
   const kmh = S.v * 3.6;
   for (const v of traffic.list) {
@@ -325,7 +340,7 @@ function finish(title = 'CRASHED') {
   save();
   show('over');
   $('overTitle').textContent = title;
-  $('result').innerHTML = `Score <b>${Math.floor(S.score)}</b> (best ${data.best})<br>Distance ${(S.s / 1000).toFixed(2)} km<br>Near misses ${S.near}<br>🪙 +${coins}`;
+  $('result').innerHTML = `Score <b>${Math.floor(S.score)}</b> (best ${data.best})<br>Distance ${(S.s / 1000).toFixed(2)} km<br>Near misses ${S.near}<br>+${coins} coins`;
 }
 
 // ---------- garage UI ----------
@@ -336,6 +351,7 @@ function refreshMenu() {
   setCar(browse);
   $('coins').textContent = data.coins;
   $('carName').textContent = c.name;
+  if ($('homeCarName')) $('homeCarName').textContent = c.name;
   const st = stats(browse);
   $('carInfo').textContent = `${Math.round(st.top * 3.6)} km/h · handling ${Math.round(st.handling * 100)} · brakes ${st.braking.toFixed(0)} · nitro ${st.nitro.toFixed(1)}s`;
   if (c.credit) $('carInfo').textContent += ` · ${c.credit}`;
@@ -346,7 +362,7 @@ function refreshMenu() {
       const l = level(browse, s), b = document.createElement('button');
       const name = { speed: 'Engine', turbo: 'Turbo', gearbox: 'Gearbox', handling: 'Steering', tires: 'Tires', braking: 'Brakes', nitro: 'Nitro' }[s];
       b.className = 'up';
-      b.innerHTML = `<span>${name}<small>Level ${l}/5</small></span><em>${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</em><b>${l < 5 ? '🪙 ' + COST(l) : 'MAX'}</b>`;
+      b.innerHTML = `<span>${name}<small>Level ${l}/5</small></span><em>${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</em><b>${l < 5 ? COST(l) : 'MAX'}</b>`;
       b.disabled = l >= 5 || data.coins < COST(l);
       b.style.opacity = b.disabled ? 0.5 : 1;
       b.onclick = () => { data.coins -= COST(l); (data.up[browse] ||= {})[s] = l + 1; save(); refreshMenu(); };
@@ -362,7 +378,7 @@ function refreshMenu() {
     data.car = browse; save();
     $('playBtn').textContent = 'PLAY'; $('playBtn').style.opacity = 1;
   } else {
-    $('playBtn').textContent = `BUY 🪙${c.price}`; $('playBtn').style.opacity = data.coins >= c.price ? 1 : 0.5;
+    $('playBtn').textContent = `BUY ${c.price}`; $('playBtn').style.opacity = data.coins >= c.price ? 1 : 0.5;
   }
   $('modeBtn').textContent = MODES[data.mode];
   $('ctrlBtn').textContent = data.tilt ? 'TILT' : 'BUTTONS';
@@ -394,7 +410,7 @@ $('pauseBtn').onclick = pause;
 $('camBtn').onclick = () => { data.cam = ((data.cam || 0) + 1) % 3; save(); };
 $('garageBtn').onclick = () => { browse = data.car; newRun(); refreshMenu(); show('menu'); };
 
-window.game = { scene, pick: i => { browse = i; refreshMenu(); }, data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
+window.game = { scene, sound, pick: i => { browse = i; refreshMenu(); }, data, save, orbit: 0.6, dragging: false, refresh: () => refreshMenu(), home: () => { browse = data.car; refreshMenu(); }, specs: () => stats(browse) };
 import('./ui.js');
 
 // ---------- loop ----------
@@ -447,7 +463,7 @@ function frame(now) {
   if (state === 'crash') updateCrash(dt, real);
   if (state !== 'over') traffic.update(state === 'menu' ? 0 : dt, S.s, S);
   if (state === 'play') rules(dt);
-  if (state === 'play') { const hit = collisions(); if (hit) startCrash(hit); }
+  if (state === 'play') { slipstream(dt); const hit = collisions(); if (hit) startCrash(hit); }
   // hide traffic near the showroom car
   for (const v of traffic.list) if (state === 'menu' && v.s <= 60) v.car.group.visible = false;
 
@@ -482,13 +498,13 @@ function frame(now) {
   if (state === 'menu') {
     if (!window.game.dragging) window.game.orbit += real * 0.18;
     const a = window.game.orbit;
-    const shift = { home: -0.04, garage: 0.18, missions: 0.18, daily: 0.18, achieve: 0.18, shop: 0.18, stats: 0.18, settings: -0.24 }[$('menu').dataset.s] || 0;
+    const shift = { home: 0.16, garage: 0.16, missions: 0.16, daily: 0.16, achieve: 0.16, shop: 0.16, stats: 0.16, settings: 0.15 }[$('menu').dataset.s] || 0.16;
     camera.userData.shift = (camera.userData.shift || 0) + (shift - (camera.userData.shift || 0)) * Math.min(1, real * 4);
     camera.setViewOffset(innerWidth, innerHeight, camera.userData.shift * innerWidth, 0, innerWidth, innerHeight);
-    camPos.set(Math.sin(a) * 6.8, 2, Math.cos(a) * 6.8);
+    camPos.set(Math.sin(a) * 5.6, 1.75, Math.cos(a) * 5.6);
     camera.position.copy(camPos);
-    look.set(0, 0.4, 0);
-    camera.fov = 55;
+    look.set(0, 0.52, 0);
+    camera.fov = 46;
   } else if (state === 'crash' || state === 'over') {
     const orbit = Math.min(crash.t || 0, 5) * 0.18;
     camPos.lerp(look.set(S.x - crash.side * 7 * Math.cos(orbit), 2.8, 7 + 2 * Math.sin(orbit)), Math.min(1, real * 1.8));

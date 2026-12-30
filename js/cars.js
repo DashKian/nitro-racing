@@ -200,6 +200,7 @@ function assets() {
     tail: std({ color: 0x300000, emissive: 0xff1508, emissiveIntensity: 2.4 }),
     head: std({ color: 0xffffff, emissive: 0xfff0d0, emissiveIntensity: 1.6 }),
     flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.2, 6), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    flameCore: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 3.4, 6), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
     blob: new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, opacity: 0.75, depthWrite: false }),
     traffic: PAINTS.map(c => paintMat(c)),
   };
@@ -349,9 +350,10 @@ export class Car {
     this.group.add(this.lod0, this.lod1, blob);
     this.flames = [];
     if (player) {
-      const cone = new THREE.ConeGeometry(0.075, 0.9, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.45);
+      const cone = new THREE.ConeGeometry(0.085, 1.1, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.55);
+      const core = new THREE.ConeGeometry(0.042, 0.6, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.3);
       for (const x of cfg.exhaust) {
-        const f = new THREE.Mesh(cone, a.flame);
+        const f = new THREE.Group(); f.add(new THREE.Mesh(cone, a.flame), new THREE.Mesh(core, a.flameCore));
         f.position.set(x, cfg.exhaustY, cfg.size[0] / 2); f.visible = false;
         this.flames.push(f); this.group.add(f);
       }
@@ -415,7 +417,7 @@ export class Car {
     for (const w of this.front) { w.rotation.order = 'YXZ'; w.rotation.y = -steer * 0.28; }
   }
   nitro(on) {
-    for (const f of this.flames) { f.visible = on; if (on) f.scale.z = 0.7 + Math.random() * 0.7; }
+    for (const f of this.flames) { f.visible = on; if (on) f.scale.z = 0.75 + Math.random() * 0.85; }
   }
 }
 

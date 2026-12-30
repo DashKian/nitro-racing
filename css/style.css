@@ -4,43 +4,50 @@ canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
 button{background:rgba(10,14,22,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;font:600 14px system-ui;padding:10px 12px;touch-action:none}
 button.on{background:rgba(255,170,60,.8);color:#111}
-#hud{position:fixed;inset:0;pointer-events:none}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;font-family:Saira,system-ui,sans-serif}
 #hud button{pointer-events:auto}
-#top{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px;text-shadow:0 1px 4px #000}
-#top b{font-size:24px;display:block}#top small{opacity:.7;font-size:10px}
-#popup{text-align:center;font:800 22px system-ui;color:#ffcf6b;text-shadow:0 2px 6px #000;height:30px}
-#speedo{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 98px);transform:translateX(-50%);width:120px;text-align:center;text-shadow:0 1px 4px #000}
-#speedo svg{width:120px;height:120px}
+#top{display:flex;align-items:flex-start;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px;text-shadow:0 1px 4px #000}
+#top>div{display:flex;flex-direction:column-reverse;line-height:1;background:linear-gradient(160deg,rgba(15,21,34,.72),rgba(6,9,16,.5));border:1px solid rgba(160,210,255,.16);border-radius:14px;padding:5px 14px 7px}
+#top b{font:italic 800 23px Saira,system-ui;display:block}
+#top small{opacity:.62;font-size:9px;letter-spacing:1.8px;margin-top:3px}
+#camBtn{margin-left:auto;height:38px;min-width:50px;border-radius:12px;font:700 11px Saira;letter-spacing:1px;background:rgba(10,14,24,.62);border:1px solid rgba(160,210,255,.2);text-shadow:none}
+#pauseBtn{height:38px;width:44px;border-radius:12px;font:800 14px Saira;background:rgba(10,14,24,.62);border:1px solid rgba(160,210,255,.2);text-shadow:none}
+#timer{position:absolute;top:calc(env(safe-area-inset-top) + 62px);left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:20px;font:700 12px Saira;letter-spacing:1px;text-shadow:0 1px 4px #000;white-space:nowrap}
+#timer:not(:empty){background:rgba(8,12,20,.55);border:1px solid rgba(160,210,255,.16)}
+#popup{text-align:center;font:italic 800 24px Saira,system-ui;letter-spacing:1px;color:#ffcf6b;text-shadow:0 2px 8px rgba(0,0,0,.8),0 0 22px rgba(255,160,60,.45);height:36px;margin-top:2px}
+#speedo{position:absolute;right:calc(env(safe-area-inset-right) + 190px);bottom:calc(env(safe-area-inset-bottom) + 8px);width:132px;text-align:center;text-shadow:0 1px 4px #000}
+#speedo svg{width:132px;height:132px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
 #speedo path{fill:none;stroke-width:7;stroke-linecap:round}
-#speedo .bg{stroke:rgba(0,0,0,.4)}
-#arc{stroke:#ffb347;stroke-dasharray:236;stroke-dashoffset:236}
-#speedo b{position:absolute;top:36px;left:0;right:0;font-size:32px}
-#speedo small{position:absolute;top:74px;left:0;right:0;font-size:11px;opacity:.8}
-#nitroBar{height:5px;background:rgba(0,0,0,.45);border-radius:3px;margin-top:-16px;overflow:hidden}
-#nitroBar i{display:block;height:100%;width:100%;background:#4cc6ff}
+#speedo .bg{stroke:rgba(0,0,0,.42)}
+#arc{stroke:url(#spdGrad);stroke-dasharray:236;stroke-dashoffset:236}
+#speedo b{position:absolute;top:40px;left:0;right:0;font:italic 800 34px Saira,system-ui;line-height:1}
+#speedo small{position:absolute;top:80px;left:0;right:0;font:600 10px Saira;opacity:.78;letter-spacing:1px}
+#speedo small span{color:#8fe3ff}
+#nitroBar{height:6px;background:rgba(0,0,0,.5);border-radius:4px;margin-top:-14px;overflow:hidden;border:1px solid rgba(160,210,255,.15)}
+#nitroBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#2a9df4,#7ff0ff);box-shadow:0 0 10px #4cc6ff;transition:width .1s linear}
 #pads button{position:absolute;width:72px;height:72px;bottom:calc(env(safe-area-inset-bottom) + 14px)}
-#bLeft{left:10px}#bRight{left:88px}#bGas{right:10px}#bBrake{right:88px}#bNitro{right:10px;bottom:calc(env(safe-area-inset-bottom) + 94px)!important;color:#7dd8ff}
-#pads.tilt #bLeft,#pads.tilt #bRight{display:none}
+#fps{position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 64px);font-size:11px;opacity:.7}
+
+/* ---------- full screen panels ---------- */
 .panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 14px);text-shadow:0 1px 4px #000;overflow-y:auto}
 .panel h1{letter-spacing:6px;font-size:26px}
 .spacer{flex:1;min-height:150px}
 .row{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
-#carName{min-width:220px;text-align:center;font-weight:700;font-size:17px}
+#carName{min-width:180px;text-align:center;font-weight:700;font-size:17px}
 #carInfo{font-size:12px;opacity:.85;text-align:center}
 #upgrades{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;max-width:360px}
 #upgrades button{font-size:12px}
 .swatch{width:30px;height:30px;border-radius:50%;padding:0}
 .swatch.on{border:3px solid #fff}
 .opts button{font-size:12px;padding:8px}
-.big{width:220px;padding:14px;font-size:20px;background:linear-gradient(#ffb347,#e8701a);color:#1a0d00;border:0;text-shadow:none}
-#over{justify-content:center;background:rgba(0,0,0,.45)}
-#result{text-align:center;line-height:1.8}
+.big{width:220px;padding:14px;font-size:20px;background:linear-gradient(100deg,#ff8a2e,#e8231a);color:#fff;border:0;text-shadow:none}
 
-#upgrades{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
-
-
-#speedo{left:auto;right:185px;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:none}
-#pads #bHorn{left:10px;bottom:calc(env(safe-area-inset-bottom) + 94px)}
-
-#pads #bHorn{bottom:calc(env(safe-area-inset-bottom) + 114px)} /* clear of the left arrow */
-#fps{position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 62px);font-size:11px;opacity:.7}
+/* ---------- crash / pause panel ---------- */
+#over{justify-content:center;background:radial-gradient(ellipse at 50% 45%,rgba(10,14,24,.45),rgba(0,0,0,.74));gap:14px}
+#over h1{font:italic 800 42px Saira,system-ui;letter-spacing:4px;text-shadow:0 0 34px rgba(255,90,31,.55)}
+#over p{text-align:center;line-height:1.95;font-size:14px;color:#cfd8e6}
+#over p b{color:#ffd58a;font-size:20px}
+#over .big{width:250px;padding:15px;font:italic 800 22px Saira,system-ui;letter-spacing:3px;border-radius:16px;box-shadow:0 8px 24px rgba(232,35,26,.4)}
+#over #garageBtn{width:170px;background:rgba(13,18,29,.82);border:1px solid rgba(255,255,255,.14);border-radius:12px;font:700 12px Saira;letter-spacing:1px;padding:10px;text-shadow:none}

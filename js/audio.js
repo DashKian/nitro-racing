@@ -72,6 +72,13 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.28, t + 0.02);
     this.hornNodes = [g, [415, 523].map(hz => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(t); return o; })];
   }
+  click() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(440, t + 0.06);
+    g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.09);
+  }
   whoosh() { this.burst(2400, 0.35, 0.35, 'bandpass'); }
   crash() { this.burst(5000, 1.6, 1.1); this.burst(300, 0.9, 1.4); setTimeout(() => this.burst(3500, 0.5, 0.5, 'highpass'), 180); }
 }
