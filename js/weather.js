@@ -15,7 +15,7 @@ export const LOOKS = [
 
 export class Weather {
   constructor(scene, renderer, sun, sky) {
-    Object.assign(this, { scene, renderer, sun, sky, i: 0, lamps: 0 });
+    Object.assign(this, { scene, renderer, sun, sky, i: 0, lamps: 0, idx: 0 });
     this.hemi = scene.children.find(o => o.isHemisphereLight);
     const drops = Array.from({ length: N }, () => [(Math.random() - .5) * 36, Math.random() * 14, 6 - Math.random() * 45]);
     this.drops = drops;
@@ -44,6 +44,11 @@ export class Weather {
   update(dt, distance, speed) {
     const L = this.at(distance), changed = L.name !== (this.name ?? LOOKS[0].name);
     this.name = L.name;
+    if (this.fixed >= 0) this.idx = this.fixed;
+    else {
+      const p = distance / STEP, i = Math.floor(p), t = THREE.MathUtils.smoothstep(p - i, 1 - BLEND, 1);
+      this.idx = (t > 0.5 ? i + 1 : i) % LOOKS.length;
+    }
     const k = distance ? Math.min(1, dt * 0.7) : 1, mix = (a, b) => a + (b - a) * k;
     const f = this.scene.fog, tint = this.sky.material.uniforms.tint.value;
     f.color.lerp(L.fog, k); f.density = mix(f.density, L.density); tint.lerp(L.sky, k);

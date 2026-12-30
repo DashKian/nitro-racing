@@ -1,4 +1,5 @@
 import { pineGeometry } from './scenery.js';
+import { zoneMix, inZone } from './zones.js';
 // Endless road and scenery. The player stays at z = 0; everything is placed by distance `s`.
 import * as THREE from 'three';
 import * as TX from './textures.js';
@@ -43,7 +44,10 @@ class Strip {
         const [x, y, u] = this.profile(s, j);
         p.setXYZ(i, off + x, y, ps - s);
         uv.setXY(i, u, (s - vBase) / this.vTile);
-        if (col && dirty && this.colors) { const k = this.colors(s, j, y); col.setXYZ(i, k, k, k); }
+        if (col && dirty && this.colors) {
+          const k = this.colors(s, j, y);
+          if (Array.isArray(k)) col.setXYZ(i, k[0], k[1], k[2]); else col.setXYZ(i, k, k, k);
+        }
       }
     }
     p.needsUpdate = uv.needsUpdate = true;
@@ -69,6 +73,10 @@ export class World {
     const std = (t, extra = {}) => new THREE.MeshStandardMaterial(
       { map: t.map, normalMap: t.normal, roughnessMap: t.rough, roughness: 1, ...extra });
     const rockMat = std(rock, { vertexColors: true }), groundMat = std(ground, { vertexColors: true });
+    const mossMat = std(moss, { vertexColors: true, roughnessMap: null, roughness: 0.96 });
+
+    const bm = s => zoneMix(s, 'bridge'), dm = s => zoneMix(s, 'desert');
+    const wallH = s => 1.1 + 0.9 * fbm(s / 90, 3);
 
     this.strips = [];
     const add = (hide, ...a) => {
@@ -78,30 +86,53 @@ export class World {
     };
     // road
     add(true, 2, (s, j) => [(j - 0.5) * TX.ROAD_W, 0, j], this.roadMat, TX.ROAD_TILE, { normals: false });
-    // shoulders; vertex colours darken the corner against the wall (ambient occlusion)
-    add(true, 3, (s, j) => [[8.2, 9.6, 11][j], [-0.01, 0, 0][j], j], groundMat, 6,
+    // shoulders; vertex colours darken the corner against the wall (ambient occlusion). They drop away on the bridge.
+    add(true, 3, (s, j) => [[8.2, 9.6, 11][j], (-0.01 * (j === 0 ? 1 : 0)) * (1 - bm(s)) - 3 * bm(s), j], groundMat, 6,
       { colors: (s, j) => [1, 0.85, 0.35][j] });
-    add(true, 2, (s, j) => [[-9.3, -8.2][j], -0.01, j], groundMat, 6, { colors: (s, j) => [0.6, 1][j] });
+    add(true, 2, (s, j) => [[-9.3, -8.2][j], -0.01 * (1 - bm(s)) - 3 * bm(s), j], groundMat, 6, { colors: (s, j) => [0.6, 1][j] });
     // stone retaining wall under the rock face, and down to the lake
-    const wallH = s => 1.1 + 0.9 * fbm(s / 90, 3);
-    add(false, 3, (s, j) => [[11, 11.15, 11.7][j], [0, wallH(s), wallH(s) + 0.05][j], [0, 1, 1.3][j]],
-      std(wall, { vertexColors: true, side: THREE.DoubleSide }), 4, { colors: (s, j) => [0.4, 1, 0.9][j] });
+    add(false, 3, (s, j) => {
+      const b = bm(s), d = dm(s), h = wallH(s) * (1 - 0.55 * d) * (1 - b) - 3 * b;
+      return [[11, 11.15, 11.7][j], [0, h, h + 0.05][j], [0, 1, 1.3][j]];
+    }, std(wall, { vertexColors: true, side: THREE.DoubleSide }), 4, { colors: (s, j) => [0.4, 1, 0.9][j] });
     add(false, 2, (s, j) => [[-9.4, -9.3][j], [-1.6, 0][j], j * 0.6],
       std(wall, { side: THREE.DoubleSide }), 4);
-    // rock face on the right
-    add(false, 9, (s, j) => {
+    // rock face on the right; turns into sand dunes in the desert and falls below the water on the bridge
+    add(false, 12, (s, j) => {
+      const k = j / 11, b = bm(s), d = dm(s);
       const big = Math.max(0, fbm(s / 140, 7) - 0.28) * 55, n = fbm(s / 11, j * 1.7, 4);
-      const k = j / 8;
-      return [11.7 + k * 26 + (j ? (n - .5) * 8 : 0), wallH(s) + Math.pow(k, 0.6) * big * (0.6 + n), k * 4];
-    }, rockMat, 14, { colors: (s, j) => j === 0 ? 0.45 : 0.75 + 0.25 * hash(j + Math.floor(s / 9)) });
+      const rx = 11.7 + k * 26 + (j ? (n - .5) * 8 : 0);
+      const ry = wallH(s) + Math.pow(k, 0.6) * big * (0.6 + n);
+      const dn = fbm(s / 55, k * 2.2, 4), dn2 = fbm(s / 17, k * 5.5, 3);
+      const dx = 11.7 + k * 10 + k * k * 42;
+      const dy = Math.pow(k, 0.85) * (3.2 + 7 * dn) + Math.sin(k * 3.14) * dn2 * 1.4 * k;
+      const x = rx * (1 - d) + dx * d, y = (ry * (1 - d) + dy * d) * (1 - b) - 4 * b;
+      return [x, y, k * 4];
+    }, rockMat, 14, { colors: (s, j) => {
+      const d = dm(s), base = j === 0 ? 0.45 : 0.75 + 0.25 * hash(j + Math.floor(s / 9));
+      return [base + d * 0.66, base * 0.92 + d * 0.36, base * 0.82 + d * 0.02];
+    } });
     add(false, 5, (s, j) => {
+      const b = bm(s), d = dm(s);
       const top = Math.max(0, fbm(s / 140, 7) - 0.28) * 55 * (0.6 + fbm(s / 11, 13.6, 4));
-      return [37.7 + j * 22 + (j ? 0 : (fbm(s / 11, 13.6, 4) - .5) * 8), wallH(s) + top - j * j * 1.5, j * 2];
-    }, std(moss), 30);
-    // far shore beyond the lake
-    this.shore = (s, j) => [-70, -76, -95, -130, -200, -300][j];
-    this.shoreY = (s, j) => [-2, 0.5, 5 + 8 * fbm(s / 80, 1), 14 + 22 * fbm(s / 120, 2), 30 + 45 * fbm(s / 200, 4), 20][j];
-    add(false, 6, (s, j) => [this.shore(s, j), this.shoreY(s, j), j * 2], std(moss), 30, { flip: true });
+      const rx = 37.7 + j * 22 + (j ? 0 : (fbm(s / 11, 13.6, 4) - .5) * 8), ry = wallH(s) + top - j * j * 1.5;
+      const dy = 2.5 - j * 0.3 + fbm(s / 40, j * 1.3) * 1.2;
+      const x = rx * (1 - d) + (52 + j * 26) * d, y = (ry * (1 - d) + dy * d) * (1 - b) - 4 * b;
+      return [x, y, j * 2];
+    }, mossMat, 30, { colors: (s) => { const d = dm(s); return [1 + d * 0.9, 1 + d * 0.28, 1 - d * 0.3]; } });
+    // far shore beyond the lake; turns into sand ground in the desert and drops under water on the bridge
+    this.shore = (s, j) => {
+      const d = dm(s);
+      return [-70, -76, -95, -130, -200, -300][j] * (1 - d) + [-9.6, -14, -24, -44, -90, -190][j] * d;
+    };
+    this.shoreY = (s, j) => {
+      const b = bm(s), d = dm(s);
+      const normal = [-2, 0.5, 5 + 8 * fbm(s / 80, 1), 14 + 22 * fbm(s / 120, 2), 30 + 45 * fbm(s / 200, 4), 20][j];
+      const sand = [-0.1, 1.0 + fbm(s / 38, 2) * 1.5, 2.6 + fbm(s / 45, 5) * 2.6, 5.5 + fbm(s / 60, 8) * 4, 10 + fbm(s / 90, 3) * 8, 18 + fbm(s / 120, 4) * 10][j];
+      return (normal * (1 - d) + sand * d) * (1 - b) - 4 * b;
+    };
+    add(false, 6, (s, j) => [this.shore(s, j), this.shoreY(s, j), j * 2], mossMat, 30, { flip: true,
+      colors: (s) => { const d = dm(s); return [1 + d * 0.9, 1 + d * 0.3, 1 - d * 0.28]; } });
 
     this.buildWater();
     this.buildProps();
@@ -109,12 +140,12 @@ export class World {
 
   buildWater() {
     const n = TX.rockTextures([128, 128, 128], 5).normal;
-    n.repeat.set(10, 40);
+    n.repeat.set(26, 44);
     this.waterMat = new THREE.MeshStandardMaterial({
-      color: 0x24404a, roughness: 0.12, metalness: 0.2, normalMap: n, normalScale: new THREE.Vector2(0.12, 0.12)
+      color: 0x2f6f8f, roughness: 0.09, metalness: 0.1, normalMap: n, normalScale: new THREE.Vector2(0.16, 0.16)
     });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(240, 1100), this.waterMat);
-    m.rotation.x = -Math.PI / 2; m.position.set(-129, -0.7, -420);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(800, 1250), this.waterMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(-40, -0.75, -380);
     this.scene.add(m); this.water = m; this.hideInReflection.push(m);
   }
 
@@ -180,25 +211,29 @@ export class World {
 
   update(ps, time) {
     for (const s of this.strips) s.update(ps);
+    this.water.position.set(-40 + roadX(ps + 200, ps) * 0.5, -0.75, ps - 380);
     this.waterMat.normalMap.offset.set(time * 0.012, (ps / 27.5 + time * 0.02) % 1);
 
     let n = 0;
     const max = Math.floor(900 * this.treeDensity);
     const base = Math.floor(ps / 5);
+    const bare = s => inZone(s, 'bridge') || inZone(s, 'desert');
     for (let k = -4; k < 110 && n < max; k++) {
       const id = base + k, s = id * 5, off = roadX(s, ps), z = ps - s;
-      // far shore forest
-      for (let t = 0; t < 5 && n < max; t++) {
-        const r = hash(id * 13 + t), j = 1 + Math.floor(r * 3), f = hash(id * 7 + t * 3);
-        const x = this.shore(s, j) + (this.shore(s, j + 1) - this.shore(s, j)) * f;
-        const y = this.shoreY(s, j) + (this.shoreY(s, j + 1) - this.shoreY(s, j)) * f;
-        const h = 3 + hash(id + t) * 3.5;
-        this.put(this.trees, n++, off + x, y - 0.6, z - hash(t + id * 3) * 5, h * 1.1, h, r * 6);
-      }
-      // roadside pines where the rock face is low
-      if (fbm(s / 140, 7) < 0.4) for (let t = 0; t < 3 && n < max; t++) {
-        const h = 3 + hash(id * 3 + t) * 3;
-        this.put(this.trees, n++, off + 14 + t * 6, 1 + Math.pow((2.3 + t * 6) / 26, 0.6) * Math.max(0, fbm(s / 140, 7) - 0.28) * 55, z - hash(id * 5 + t) * 5, h, h, t + id);
+      if (!bare(s)) {
+        // far shore forest
+        for (let t = 0; t < 5 && n < max; t++) {
+          const r = hash(id * 13 + t), j = 1 + Math.floor(r * 3), f = hash(id * 7 + t * 3);
+          const x = this.shore(s, j) + (this.shore(s, j + 1) - this.shore(s, j)) * f;
+          const y = this.shoreY(s, j) + (this.shoreY(s, j + 1) - this.shoreY(s, j)) * f;
+          const h = 3 + hash(id + t) * 3.5;
+          this.put(this.trees, n++, off + x, y - 0.6, z - hash(t + id * 3) * 5, h * 1.1, h, r * 6);
+        }
+        // roadside pines where the rock face is low
+        if (fbm(s / 140, 7) < 0.4 && !inZone(s, 'tunnel')) for (let t = 0; t < 3 && n < max; t++) {
+          const h = 3 + hash(id * 3 + t) * 3;
+          this.put(this.trees, n++, off + 14 + t * 6, 1 + Math.pow((2.3 + t * 6) / 26, 0.6) * Math.max(0, fbm(s / 140, 7) - 0.28) * 55, z - hash(id * 5 + t) * 5, h, h, t + id);
+        }
       }
     }
     this.trees.count = n; this.trees.instanceMatrix.needsUpdate = true;

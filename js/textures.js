@@ -55,16 +55,16 @@ export function roadTextures() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = x / W, v = y / H;
     const r = Math.abs(fbm(u * 6 + fbm(u * 12, v * 24, 2, 12, 24), v * 12, 4, 6, 12) - 0.47);
-    const mask = noise(u * 4, v * 6, 4, 6) > 0.55 ? 1 : 0;
-    const cr = mask * Math.max(0, 1 - r * 90);
+    const mask = noise(u * 4, v * 6, 4, 6) > 0.62 ? 1 : 0;
+    const cr = mask * Math.max(0, 1 - r * 150);
     crack[y * W + x] = cr;
-    height[y * W + x] = noise(u * 256, v * 512, 256, 512) * 0.5 - cr * 1.2;
+    height[y * W + x] = noise(u * 256, v * 512, 256, 512) * 0.5 - cr * 0.8;
   }
   const albedo = oneWay => canvasTex(W, H, (x, y) => {
     const u = x / W, v = y / H, m = (u - 0.5) * ROAD_W, i = y * W + x;
     const grain = noise(u * 256, v * 512, 256, 512) * 34 + fbm(u * 8, v * 16, 3, 8, 16) * 28;
     const track = [-6.3, -4.5, -2.7, -0.9, 0.9, 2.7, 4.5, 6.3].some(t => Math.abs(m - t) < 0.28) ? -7 : 0;
-    let c = 34 + grain + track - crack[i] * 40;
+    let c = 36 + grain + track - crack[i] * 24;
     c *= 1 - 0.1 * wetAt(u, v);
     let rgb = [c, c, c * 1.04];
     const wear = 0.65 + 0.35 * noise(u * 128, v * 256, 128, 256);
@@ -86,28 +86,52 @@ export function roadTextures() {
 export function rockTextures(base, scale = 6) {
   const S = 256, height = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const n = fbm(x / S * scale, y / S * scale, 5, scale, scale);
-    height[y * S + x] = 1 - Math.abs(n * 2 - 1);
+    const u = x / S, v = y / S;
+    const n = fbm(u * scale, v * scale, 5, scale, scale);
+    const ridge = 1 - Math.abs(n * 2 - 1);                       // sharp creases
+    const warp = fbm(u * scale * 0.5, v * scale * 0.5, 2) * 0.22;
+    const strata = 0.5 + 0.5 * Math.sin((v + warp) * Math.PI * 2 * (scale * 0.55)); // layered rock bands
+    height[y * S + x] = THREE.MathUtils.clamp(0.6 * ridge + 0.4 * strata * (0.55 + 0.45 * n), 0, 1);
   }
   const map = canvasTex(S, S, (x, y) => {
-    const k = 0.45 + height[y * S + x] * 0.55 + (noise(x / 2, y / 2, 128, 128) - .5) * .25;
-    return base.map(c => c * k);
+    const h = height[y * S + x];
+    const k = 0.42 + h * 0.62 + (noise(x / 2, y / 2, 128, 128) - .5) * .22;
+    const warm = 0.94 + 0.12 * noise(x / 24, y / 24, 10, 10);
+    return [base[0] * k * warm, base[1] * k, base[2] * k / warm];
   }, true);
-  return { map, normal: normalFrom(height, S, S, 5), rough: roughFrom(height, S) };
+  return { map, normal: normalFrom(height, S, S, 6.5), rough: roughFrom(height, S) };
 }
 
 export function stoneWallTexture() {
   const S = 256, height = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const row = Math.floor(y / 32), bx = (x + (row % 2) * 32) % 64;
-    const joint = (y % 32 < 3 || bx < 3) ? 0 : 1;
-    height[y * S + x] = joint * (0.7 + 0.3 * fbm(x / 16, y / 16, 3, 16, 16));
+    const row = Math.floor(y / 16), bx = (x + (row % 2) * 20) % 40, id = row * 17 + Math.floor((x + (row % 2) * 20) / 40);
+    const joint = (y % 16 < 2 || bx < 2) ? 0 : 1;
+    height[y * S + x] = joint * (0.55 + 0.45 * hash(id * 3)) * (0.85 + 0.15 * fbm(x / 12, y / 12, 3, 12, 12));
   }
   const map = canvasTex(S, S, (x, y) => {
-    const h = height[y * S + x], k = 45 + h * 100 + noise(x / 3, y / 3) * 20;
-    return [k * 1.05, k, k * 0.92];
+    const h = height[y * S + x], k = 42 + h * 95 + (noise(x / 3, y / 3) - .5) * 24;
+    return [k * 1.06, k, k * 0.93];
   }, true);
-  return { map, normal: normalFrom(height, S, S, 4), rough: roughFrom(height, S) };
+  return { map, normal: normalFrom(height, S, S, 4.5), rough: roughFrom(height, S) };
+}
+
+// smooth cast concrete with panel seams and rain streaks (tunnel walls, bridge decks)
+export function concreteTexture() {
+  const S = 256, height = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S;
+    const seam = Math.abs((u * 2) % 1 - .5) > .492 || Math.abs((v * 2) % 1 - .5) > .49 ? 1 : 0;
+    const blot = fbm(u * 5, v * 5, 4, 5, 5);
+    height[y * S + x] = (1 - seam * 0.75) * (0.55 + 0.45 * blot);
+  }
+  const map = canvasTex(S, S, (x, y) => {
+    const u = x / S, v = y / S, h = height[y * S + x];
+    const drip = Math.pow(fbm(u * 26, v * 2.2, 3, 26, 2), 2) * 38;
+    const k = 96 + h * 58 + (noise(x / 2, y / 2) - .5) * 26 - drip;
+    return [k * 1.01, k, k * 0.98];
+  }, true);
+  return { map, normal: normalFrom(height, S, S, 2.6), rough: roughFrom(height, S) };
 }
 
 export function pineTexture() {
@@ -124,11 +148,26 @@ export function pineTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// soft oval shadow under a car; the alpha reaches zero before every edge, so no square corners show
 export function blobTexture() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const g = c.getContext('2d');
-  g.filter = 'blur(8px)'; g.fillStyle = '#000';
-  g.beginPath(); g.roundRect(13, 14, 38, 100, 16); g.fill();
+  g.save(); g.translate(64, 128); g.scale(0.5, 1);
+  const r = g.createRadialGradient(0, 0, 6, 0, 0, 124);
+  r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.55, 'rgba(0,0,0,.72)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r; g.beginPath(); g.arc(0, 0, 124, 0, 7); g.fill(); g.restore();
+  return new THREE.CanvasTexture(c);
+}
+
+// soft elongated headlight patch on the road; fades to zero on all sides
+export function beamTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.save(); g.translate(64, 150); g.scale(0.5, 1);
+  const r = g.createRadialGradient(0, 0, 2, 0, 0, 104);
+  r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.32, 'rgba(255,246,224,.58)');
+  r.addColorStop(.68, 'rgba(255,242,214,.18)'); r.addColorStop(1, 'rgba(255,242,214,0)');
+  g.fillStyle = r; g.beginPath(); g.arc(0, 0, 104, 0, 7); g.fill(); g.restore();
   return new THREE.CanvasTexture(c);
 }
 

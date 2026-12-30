@@ -22,7 +22,7 @@ const MISSIONS = [['Finish 3 races', 'runs', 3, 500], ['Drive 10 km in total', '
   ['Finish 25 races', 'runs', 25, 3000], ['Drive 100 km in total', 'km', 100, 6000], ['Make 250 near misses', 'near', 250, 8000]];
 const AWARDS = [['First race', 'runs', 1], ['Road veteran: 50 km', 'km', 50], ['Daredevil: 100 near misses', 'near', 100], ['Marathon: 500 km', 'km', 500]];
 const profile = document.createElement('button'); profile.id = 'profile';
-const gear = document.createElement('button'); gear.id = 'gear'; gear.ariaLabel = 'Settings'; gear.innerHTML = icon('M4 7h16M4 12h16M4 17h16'); gear.onclick = () => go('settings');
+const gear = document.createElement('button'); gear.id = 'gearBtn'; gear.ariaLabel = 'Settings'; gear.innerHTML = icon('M4 7h16M4 12h16M4 17h16'); gear.onclick = () => go('settings');
 bar.insertBefore(profile, level); bar.append(gear);
 const NAMES = ['Racer', 'Ace', 'Ghost', 'Falcon', 'Viper', 'Shah'];
 profile.onclick = () => { d.name = NAMES[(NAMES.indexOf(d.name || 'Racer') + 1) % NAMES.length]; G.save(); render(); };

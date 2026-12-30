@@ -42,11 +42,11 @@ function skyMesh() {
       vec3 c = mix(vec3(1.0,0.5,0.24), vec3(0.62,0.42,0.45), smoothstep(0.0,0.16,y));
       c = mix(c, vec3(0.09,0.19,0.42), smoothstep(0.12,0.65,y));
       float s = max(dot(v, sun), 0.0);
-      c += vec3(1.4,0.65,0.22) * pow(s, 12.0) * 0.55 + vec3(14.0,8.0,3.5) * smoothstep(0.9994,0.9997,s);
+      c += vec3(1.4,0.65,0.22) * pow(s, 12.0) * 0.55 + vec3(9.0,5.0,2.2) * smoothstep(0.99975,0.99992,s);
       float cl = smoothstep(0.5,0.8,fbm(v.xz/(y+0.12)*1.6)) * smoothstep(0.02,0.14,y);
       c = mix(c, mix(vec3(0.34,0.2,0.28), vec3(1.5,0.68,0.3), pow(s,3.0)+0.15), cl*0.8);
       vec3 blue = mix(vec3(0.55,0.72,0.92), vec3(0.07,0.23,0.62), smoothstep(0.0,0.55,y));
-      blue = mix(blue, vec3(1.05,1.08,1.12), cl * 0.85) + vec3(12.0,11.0,9.5) * smoothstep(0.9994,0.9997,s) + vec3(0.5,0.45,0.35) * pow(s, 40.0);
+      blue = mix(blue, vec3(1.05,1.08,1.12), cl * 0.85) + vec3(9.0,8.4,7.4) * smoothstep(0.99975,0.99992,s) + vec3(1.1,0.95,0.75) * pow(s, 90.0) + vec3(0.5,0.45,0.35) * pow(s, 40.0);
       c = mix(c, blue, day);
       gl_FragColor = vec4(c * tint, 1.0);
     }`
@@ -73,24 +73,32 @@ function peak(radius, height, snowLine, seed, segs) {
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
 }
 
-export function buildSky(scene, renderer) {
+// environment map for paint, glass and water, built from the sky of one weather look
+export function makeEnv(renderer, look, sky) {
+  const m = skyMesh();
+  m.material.uniforms.day.value = look.day;
+  m.material.uniforms.tint.value.copy(look.sky);
+  const envScene = new THREE.Scene(); envScene.add(m);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1500, 24), new THREE.MeshBasicMaterial({ color: look.fog.clone().multiplyScalar(0.45) }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -20; envScene.add(floor);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(envScene, 0, 1, 2000).texture;
+  pm.dispose(); m.geometry.dispose(); m.material.dispose(); floor.geometry.dispose(); floor.material.dispose();
+  return tex;
+}
+
+export function buildSky(scene, renderer, looks = []) {
   scene.fog = new THREE.FogExp2(0x9a7480, 0.00125);
   const sky = skyMesh(); sky.renderOrder = -1; scene.add(sky);
 
   const volcano = peak(560, 420, 0.62, 3, 128);
   volcano.position.set(110, 190, -1350); scene.add(volcano);
-  for (const [x, z, r, h, s] of [[-650, -1150, 420, 190, 9], [620, -1200, 460, 230, 15]]) {
-    const m = peak(r, h, 0.8, s, 72); m.position.set(x, h / 2 - 30, z); scene.add(m);
+  // layered ridges and peaks around the horizon
+  const PEAKS = [[-650, -1150, 420, 190, 9, .8], [620, -1200, 460, 230, 15, .8], [-950, -1350, 560, 290, 23, .74],
+    [980, -1480, 640, 310, 27, .72], [-260, -1650, 700, 230, 33, .82], [420, -1600, 520, 250, 39, .78]];
+  for (const [x, z, r, h, s, snow] of PEAKS) {
+    const m = peak(r, h, snow, s, 72); m.position.set(x, h / 2 - 30, z); scene.add(m);
   }
-
-  // environment map for reflections on paint, taken from the sky itself
-  const envScene = new THREE.Scene();
-  envScene.add(skyMesh());
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1500, 32), new THREE.MeshBasicMaterial({ color: 0x2b2624 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -20; envScene.add(floor);
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(envScene, 0, 1, 2000).texture;
-  pm.dispose();
 
   scene.add(new THREE.HemisphereLight(0x8fa6d8, 0x4a3524, 0.8));
   const sun = new THREE.DirectionalLight(0xffb066, 3.2);
@@ -100,5 +108,7 @@ export function buildSky(scene, renderer) {
   sun.position.add(sun.target.position);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 4;
   scene.add(sun, sun.target);
-  return { sky, sun };
+  const envs = looks.map(l => makeEnv(renderer, l, sky));
+  scene.environment = envs[0] || null;
+  return { sky, sun, envs };
 }

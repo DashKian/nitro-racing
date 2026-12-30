@@ -405,9 +405,10 @@ export class Car {
   brake(on) { this.braking = on; }
   setColor(i) { this.paint?.color.set(PAINTS[i]); }
   setLOD(dist) {
-    const far = dist > (this.paint ? 130 : 42);
+    const edge = this.paint ? 130 : 52, far = dist > edge + (this.lodFar ? 5 : -5);   // small hysteresis stops LOD flicker
+    this.lodFar = far;
     this.group.visible = dist < 340;   // beyond this a car is only a few pixels
-    this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 90;
+    this.lod0.visible = !far; this.lod1.visible = far; this.blob.visible = dist < 95;
   }
   animate(dt, speed, steer = 0) {
     for (const w of this.wheels) w.rotation.x -= speed * dt / 0.35;

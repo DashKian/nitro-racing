@@ -9,7 +9,7 @@ import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { Scenery } from './scenery.js';
 import { Weather, LOOKS } from './weather.js';
-import { dotTexture } from './textures.js';
+import { dotTexture, beamTexture } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -35,7 +35,7 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4000);
-const { sun, sky } = buildSky(scene, renderer);
+const { sun, sky, envs } = buildSky(scene, renderer, LOOKS);
 const weather = new Weather(scene, renderer, sun, sky);
 const world = new World(scene);
 const traffic = new Traffic(scene);
@@ -139,16 +139,8 @@ $('bCruise').addEventListener('pointerdown', e => { e.preventDefault(); toggleCr
 addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) toggleCruise(); });
 // horn and high beam: one button, on while held (H or F)
 const beam = (() => {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
-  const x = c.getContext('2d');
-  for (let y = 0; y < 256; y++) {
-    const far = 1 - y / 256, half = 22 + far * 42, a = Math.sin(Math.min(1, (1 - far) * 4) * Math.PI / 2) * (1 - far * far);
-    const g = x.createLinearGradient(64 - half, 0, 64 + half, 0);
-    g.addColorStop(0, '#000'); g.addColorStop(0.5, `rgb(${a * 200 | 0},${a * 200 | 0},${a * 200 | 0})`); g.addColorStop(1, '#000');
-    x.fillStyle = g; x.fillRect(64 - half, y, half * 2, 1);
-  }
-  const b = new THREE.Mesh(new THREE.PlaneGeometry(9, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff2cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
-  b.rotation.x = -Math.PI / 2; b.visible = false; scene.add(b); return b;
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(10, 26), new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff0cc, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  b.rotation.x = -Math.PI / 2; b.visible = false; b.renderOrder = 2; scene.add(b); return b;
 })();
 let honking = false, signalWait = 0;
 function honk(on) {
@@ -474,7 +466,7 @@ function frame(now) {
   if (change && state === 'play') popup(change);
   if (honking && (signalWait -= real) <= 0) { traffic.signal(S.s, S.x); signalWait = 1; }   // keep asking while held
   beam.visible = racing && (honking || weather.lamps > 0.05);
-  beam.material.opacity = honking ? 0.7 : weather.lamps * 0.4;
+  beam.material.opacity = honking ? 0.75 : weather.lamps * 0.42;
   beam.scale.y = honking ? 1.35 : 1;
   beam.position.set(S.x, 0.05, -player.length / 2 - 12 * beam.scale.y);
   if (state === 'menu') sun.intensity = 0;   // no white glare in the showroom
@@ -482,8 +474,9 @@ function frame(now) {
   if (scenery.update(state === 'menu' ? 0 : S.s, weather.lamps, state === 'menu')) weather.rain.visible = weather.snow.visible = false;
   effects.uniforms.dry.value = 1 - weather.wet;
   const day = sky.material.uniforms.day.value;
-  world.waterMat.envMapIntensity = 1 - 0.85 * day;
-  world.waterMat.color.setHex(0x24404a).lerp(dayWater, day);
+  scene.environment = envs[weather.idx] || envs[0];
+  world.waterMat.envMapIntensity = 0.85;
+  world.waterMat.color.setHex(0x14242c).lerp(dayWater, day);
   updateSparks(dt);
 
   if (state === 'menu') {
@@ -536,7 +529,7 @@ function frame(now) {
     $('score').textContent = Math.floor(S.score);
     $('dist').textContent = (S.s / 1000).toFixed(1);
     $('speed').textContent = Math.round(kmh);
-    $('gear').textContent = sound.gear(kmh);
+    $('gearNum').textContent = sound.gear(kmh);
     arc.style.strokeDashoffset = 236 * (1 - Math.min(1, kmh / 360));
     nitroFill.style.width = (S.nitro / S.st.nitro * 100) + '%';
   }
